@@ -39,7 +39,7 @@ type Config struct {
 	OrderHold      time.Duration
 	SMTPAddr       string // empty: letters are only stored in the database
 	MailFrom       string
-	AdminEmail     string // the first platform administrator, created by `seed`
+	AdminEmail     string // the first platform administrator, created by `kasa admin`
 	AdminPassword  string
 	TrustedProxies int // how many proxies stand in front of the server
 }

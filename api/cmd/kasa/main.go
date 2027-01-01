@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"kasa/api/internal/app"
+	"kasa/api/internal/identity"
 	"kasa/api/internal/platform/config"
 	"kasa/api/internal/platform/db"
 	"kasa/api/migrations"
@@ -70,6 +71,8 @@ func run() error {
 	switch command {
 	case "migrate":
 		return nil
+	case "admin":
+		return admin(ctx, a)
 	case "demo":
 		return demo(ctx, a)
 	case "serve":
@@ -112,4 +115,29 @@ func serve(ctx context.Context, a *app.App) error {
 		return nil
 	}
 	return err
+}
+
+// admin makes the first administrator of the platform on a new server.
+// The password comes from the environment, never from the command line,
+// where the shell's history would keep it.
+func admin(ctx context.Context, a *app.App) error {
+	if len(a.Config.AdminPassword) < 12 {
+		return errors.New("set ADMIN_PASSWORD to at least 12 characters")
+	}
+	return a.DB.System(ctx, func(tx db.Tx) error {
+		var exists bool
+		if err := tx.QueryRow(ctx, `select exists (select 1 from users where platform_role is not null)`).Scan(&exists); err != nil {
+			return err
+		}
+		if exists {
+			slog.Info("the platform already has an administrator: nothing to do")
+			return nil
+		}
+		role := "admin"
+		_, err := identity.Create(ctx, tx, a.Config.AdminEmail, "Адміністратор", a.Config.AdminPassword, &role)
+		if err == nil {
+			slog.Info("administrator created", "email", a.Config.AdminEmail)
+		}
+		return err
+	})
 }

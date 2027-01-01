@@ -1,0 +1,99 @@
+# The whole project on one server: database, server, site, test bank and
+# Caddy in front. See docs/deploy.md.
+#
+#   cp deploy/env.example .env   and fill it in
+#   docker compose up -d --build
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: kasa
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+      POSTGRES_DB: kasa
+      # A UTF-8 locale: search must not care about the case of Cyrillic letters.
+      POSTGRES_INITDB_ARGS: --locale-provider=icu --icu-locale=uk-UA --encoding=UTF8
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kasa -d kasa"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # Brings the database schema up to date, makes the first administrator
+  # on a new server, then exits.
+  setup:
+    build: { context: ., dockerfile: deploy/api.Dockerfile }
+    command: ["admin"]
+    environment: &api-env
+      DATABASE_URL: postgres://kasa:${DB_PASSWORD}@db:5432/kasa
+      KASA_SECRET: ${KASA_SECRET:?set KASA_SECRET in .env}
+      ROOT_DOMAIN: ${ROOT_DOMAIN:?set ROOT_DOMAIN in .env}
+      PUBLIC_SCHEME: https
+      PUBLIC_API_URL: https://${ROOT_DOMAIN}
+      TRUSTED_PROXIES: "1"
+      PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-testbank}
+      BANK_URL: http://bank:8310
+      BANK_PUBLIC_URL: https://bank.${ROOT_DOMAIN}
+      BANK_KEY: ${BANK_KEY:-kasa}
+      BANK_SECRET: ${BANK_SECRET:?set BANK_SECRET in .env}
+      LIQPAY_PUBLIC_KEY: ${LIQPAY_PUBLIC_KEY:-}
+      LIQPAY_PRIVATE_KEY: ${LIQPAY_PRIVATE_KEY:-}
+      MONOBANK_TOKEN: ${MONOBANK_TOKEN:-}
+      SMTP_ADDR: ${SMTP_ADDR:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD in .env}
+    depends_on:
+      db: { condition: service_healthy }
+
+  api:
+    build: { context: ., dockerfile: deploy/api.Dockerfile }
+    restart: unless-stopped
+    environment: *api-env
+    depends_on:
+      setup: { condition: service_completed_successfully }
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  bank:
+    build: { context: ., dockerfile: deploy/bank.Dockerfile }
+    restart: unless-stopped
+    environment:
+      BANK_PUBLIC_URL: https://bank.${ROOT_DOMAIN}
+      BANK_MERCHANTS: ${BANK_KEY:-kasa}:${BANK_SECRET}
+    volumes:
+      - bank:/data
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  web:
+    build: { context: ., dockerfile: deploy/web.Dockerfile }
+    restart: unless-stopped
+    environment:
+      NUXT_API_BASE: http://api:8300
+      NUXT_PUBLIC_ROOT_DOMAIN: ${ROOT_DOMAIN}
+      NUXT_PUBLIC_BANK_URL: https://bank.${ROOT_DOMAIN}
+    depends_on: [api]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      ROOT_DOMAIN: ${ROOT_DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy:/data
+    depends_on: [api, web]
+
+volumes:
+  db:
+  bank:
+  caddy:

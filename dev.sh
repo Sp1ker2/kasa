@@ -4,6 +4,8 @@
 #
 #   ./dev.sh          start everything; Ctrl+C stops it
 #   ./dev.sh demo     the same, and fill an empty database with demo data
+#   ./dev.sh built    run the site as it is built for a server, not the
+#                     development one that rebuilds on every change
 set -eu
 cd "$(dirname "$0")"
 
@@ -17,12 +19,16 @@ mkdir -p .run
 trap 'kill 0' INT TERM EXIT
 BANK_DATA=.run/bank-data.json .run/bank &
 .run/kasa &
-(cd web && npm run dev) &
+case " $* " in
+*" built "*) (cd web && npm run build && HOST=127.0.0.1 PORT=3000 node .output/server/index.mjs) & ;;
+*) (cd web && npm run dev) & ;;
+esac
 
-if [ "${1:-}" = "demo" ]; then
+case " $* " in *" demo "*)
   until curl -sf http://127.0.0.1:8300/healthz >/dev/null && curl -sf http://127.0.0.1:8310/healthz >/dev/null; do sleep 0.3; done
   .run/kasa demo || true
-fi
+  ;;
+esac
 
 echo
 echo "  Сайт:           http://kasa.localhost:3000"

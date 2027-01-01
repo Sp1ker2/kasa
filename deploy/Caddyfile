@@ -1,0 +1,48 @@
+# The front door. Caddy ends HTTPS and sends /api to the server and the
+# rest to the site.
+#
+# Certificates. The platform's own names get them at start. An organizer's
+# subdomain or own domain gets one on the first visit ("on demand"), but
+# only after Caddy has asked the server whether such a site exists.
+# Without that question anybody could point a million names at us and make
+# us request a million certificates.
+{
+	email {$ACME_EMAIL}
+	on_demand_tls {
+		ask http://api:8300/api/tls/ask
+	}
+}
+
+(kasa) {
+	encode zstd gzip
+	header Strict-Transport-Security "max-age=31536000"
+
+	# The question above is for Caddy only.
+	@internal path /api/tls/* /healthz
+	respond @internal 404
+
+	@api path /api/*
+	handle @api {
+		reverse_proxy api:8300
+	}
+	handle {
+		reverse_proxy web:3000
+	}
+}
+
+{$ROOT_DOMAIN} {
+	import kasa
+}
+
+bank.{$ROOT_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy bank:8310
+}
+
+# Every other name: organizers' subdomains and their own domains.
+https:// {
+	tls {
+		on_demand
+	}
+	import kasa
+}

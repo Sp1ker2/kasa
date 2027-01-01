@@ -29,6 +29,26 @@ export default defineNuxtConfig({
     '/t/**': { ssr: false },
   },
 
+  // Headers of every page of the built site. Scripts, styles, fonts and
+  // requests: only from our own address. The page may not be put in a
+  // frame. Nuxt starts with a small inline script, hence 'unsafe-inline'
+  // for scripts: see SECURITY.md.
+  $production: {
+    routeRules: {
+      '/**': {
+        headers: {
+          'Content-Security-Policy':
+            "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; " +
+            "connect-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+          'X-Content-Type-Options': 'nosniff',
+          'X-Frame-Options': 'DENY',
+          'Referrer-Policy': 'strict-origin-when-cross-origin',
+          'Permissions-Policy': 'camera=(self), microphone=(), geolocation=(), payment=()',
+        },
+      },
+    },
+  },
+
   nitro: {
     routeRules: {
       '/api/**': { proxy: `${process.env.NUXT_API_BASE || 'http://127.0.0.1:8300'}/api/**` },

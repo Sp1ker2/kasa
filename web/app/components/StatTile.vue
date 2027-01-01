@@ -12,6 +12,7 @@ defineProps<{ label: string; value: string; note?: string }>()
 
 <style scoped>
 .tile {
+  container-type: inline-size; /* the number sizes itself to the tile, not the window */
   display: grid;
   gap: 0.2rem;
   align-content: start;
@@ -19,7 +20,7 @@ defineProps<{ label: string; value: string; note?: string }>()
 .value {
   font-family: var(--display);
   font-weight: 700;
-  font-size: clamp(1.3rem, 1rem + 1vw, 1.8rem);
+  font-size: clamp(1.15rem, 11.5cqi, 1.8rem);
   line-height: 1.2;
   white-space: nowrap;
 }

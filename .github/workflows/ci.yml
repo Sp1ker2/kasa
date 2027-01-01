@@ -1,0 +1,86 @@
+name: CI
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions: { contents: read }
+
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env: { POSTGRES_USER: kasa, POSTGRES_PASSWORD: kasa, POSTGRES_DB: kasa_test }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U kasa" --health-interval 2s --health-retries 30
+    defaults: { run: { working-directory: api } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: { go-version-file: api/go.mod, cache-dependency-path: api/go.sum }
+      - run: test -z "$(gofmt -l .)"
+      - run: go vet ./...
+      # The tests run against a real PostgreSQL: row level security, locks
+      # and triggers are the things being tested.
+      - run: go test -race -count=1 ./...
+        env: { TEST_DATABASE_URL: "postgres://kasa:kasa@127.0.0.1:5432/kasa_test" }
+
+  bank:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: bank } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: { go-version-file: bank/go.mod, cache: false }
+      - run: test -z "$(gofmt -l .)" && go vet ./... && go build ./...
+
+  web:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: web } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm run build
+
+  # The whole thing, as a buyer, an organizer and the platform see it:
+  # a browser buys tickets and pays at the test bank.
+  live:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env: { POSTGRES_USER: kasa, POSTGRES_PASSWORD: kasa, POSTGRES_DB: kasa }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U kasa" --health-interval 2s --health-retries 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: { go-version-file: api/go.mod, cache-dependency-path: api/go.sum }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
+      - name: Names of the local sites
+        run: echo "127.0.0.1 kasa.localhost dakh.kasa.localhost likhtari.kasa.localhost nobody.kasa.localhost jazz.localhost bank.localhost" | sudo tee -a /etc/hosts
+      - name: Start everything with demo data
+        run: |
+          ./dev.sh built demo > stack.log 2>&1 &
+          timeout 180 sh -c 'until curl -sf http://kasa.localhost:3000/login >/dev/null; do sleep 1; done'
+          timeout 60 sh -c 'until grep -q "the demo is ready" stack.log; do sleep 1; done'
+      - name: Browser tests
+        working-directory: e2e
+        run: npm ci --no-audit --no-fund && npx playwright install --with-deps chromium && npx playwright test
+      - if: failure()
+        run: tail -n 200 stack.log
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: playwright-report, path: e2e/playwright-report, retention-days: 7 }
+
+  # The images for a real server build, and the compose file is valid.
+  images:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: cp deploy/env.example .env && sed -i 's/^\(DB_PASSWORD\|KASA_SECRET\|ADMIN_PASSWORD\|BANK_SECRET\)=$/\1=only-for-the-build-check-0123456789/' .env
+      - run: docker compose config --quiet && docker compose build
