@@ -56,13 +56,14 @@ type Card struct {
 	Event
 	OrganizerSlug string `db:"organizer_slug" json:"organizer_slug"`
 	OrganizerName string `db:"organizer_name" json:"organizer_name"`
+	Accent        string `db:"organizer_accent" json:"organizer_accent"`
 	PriceFrom     *int   `db:"price_from" json:"price_from"`
 	Left          int    `db:"left" json:"left"`
 }
 
 const cardQuery = `select e.id, e.organizer_id, e.slug, e.title, e.summary, '' as description, e.category, e.venue,
 	e.city, e.starts_at, e.ends_at, e.cover, e.status, e.created_at,
-	o.slug as organizer_slug, o.name as organizer_name,
+	o.slug as organizer_slug, o.name as organizer_name, o.accent as organizer_accent,
 	(select min(price) from ticket_types t where t.event_id = e.id) as price_from,
 	(select coalesce(sum(capacity - sold - held), 0) from ticket_types t where t.event_id = e.id)::int as left
 	from events e join organizers o on o.id = e.organizer_id

@@ -1,0 +1,6 @@
+User-agent: *
+Disallow: /admin
+Disallow: /platform
+Disallow: /order
+Disallow: /t
+Disallow: /api
