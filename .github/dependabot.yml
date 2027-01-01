@@ -1,7 +1,11 @@
 version: 2
+# Kept back on purpose:
+#   Go and Node images follow the versions in go.mod and CI, changed by hand together;
+#   @types/node must describe Node 22, which runs the site;
+#   TypeScript 7 waits for vue-tsc: it does not work with it yet.
 updates:
   - { package-ecosystem: github-actions, directory: /, schedule: { interval: monthly }, groups: { all: { patterns: ["*"] } } }
-  - { package-ecosystem: docker, directory: /deploy, schedule: { interval: monthly }, groups: { all: { patterns: ["*"] } } }
+  - { package-ecosystem: docker, directory: /deploy, schedule: { interval: monthly }, groups: { all: { patterns: ["*"] } }, ignore: [{ dependency-name: golang, update-types: ["version-update:semver-major", "version-update:semver-minor"] }, { dependency-name: node, update-types: ["version-update:semver-major"] }] }
   - { package-ecosystem: gomod, directory: /api, schedule: { interval: monthly }, groups: { all: { patterns: ["*"] } } }
-  - { package-ecosystem: npm, directory: /web, schedule: { interval: monthly }, groups: { all: { patterns: ["*"] } } }
-  - { package-ecosystem: npm, directory: /e2e, schedule: { interval: monthly }, groups: { all: { patterns: ["*"] } } }
+  - { package-ecosystem: npm, directory: /web, schedule: { interval: monthly }, groups: { all: { patterns: ["*"] } }, ignore: [{ dependency-name: typescript, update-types: ["version-update:semver-major"] }, { dependency-name: "@types/node", update-types: ["version-update:semver-major"] }] }
+  - { package-ecosystem: npm, directory: /e2e, schedule: { interval: monthly }, groups: { all: { patterns: ["*"] } }, ignore: [{ dependency-name: "@types/node", update-types: ["version-update:semver-major"] }] }
