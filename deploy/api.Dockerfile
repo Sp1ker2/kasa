@@ -1,5 +1,5 @@
 # The server: one static binary in an image with no shell and no root user.
-FROM golang:1.26-alpine AS build
+FROM golang:1.27-alpine AS build
 WORKDIR /src
 COPY api/go.mod api/go.sum ./
 RUN go mod download
