@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { EventCard, PublicType } from '~/utils/types'
+import type { EventCard, PublicType, Seat } from '~/utils/types'
 
 interface Quote {
   subtotal: number
@@ -15,7 +15,7 @@ if (!organizer) throw createError({ statusCode: 404, message: 'Сторінку 
 const api = useApi()
 const route = useRoute()
 const { data, error, refresh } = await useAsyncData(`event:${route.params.event}`, () =>
-  api<{ event: EventCard; types: PublicType[] }>(`/api/o/${organizer.slug}/events/${route.params.event}`),
+  api<{ event: EventCard; types: PublicType[]; seats: Seat[] }>(`/api/o/${organizer.slug}/events/${route.params.event}`),
 )
 if (error.value || !data.value) throw createError({ statusCode: 404, message: 'Такої події немає', fatal: true })
 
@@ -24,13 +24,45 @@ const types = computed(() => data.value!.types)
 const onSale = computed(() => types.value.some((t) => t.on_sale))
 const over = computed(() => new Date(event.value.starts_at).getTime() < Date.now())
 
+// ── The hall ────────────────────────────────────────────────────────────
+// Ticket types with a plan are bought seat by seat on a map of the hall;
+// the rest by count, with the plus and minus buttons.
+const seats = computed(() => data.value!.seats ?? [])
+const zones = computed(() => (over.value ? [] : types.value.filter((t) => t.seat_rows > 0)))
+const picked = ref<string[]>([])
+const pickedSeats = computed(() => seats.value.filter((s) => picked.value.includes(s.id)).sort((a, b) => a.row - b.row || a.number - b.number))
+const seatsOf = (type: PublicType) => pickedSeats.value.filter((s) => s.type_id === type.id)
+const toast = useToast()
+const unpick = (id: string) => (picked.value = picked.value.filter((x) => x !== id))
+
+// Other people buy at the same time: look at the hall again now and then,
+// and let go of a seat that somebody has just taken.
+function dropTaken() {
+  const gone = pickedSeats.value.filter((s) => !s.free)
+  if (!gone.length) return
+  picked.value = picked.value.filter((id) => !gone.some((s) => s.id === id))
+  toast.bad(gone.length === 1 ? `Ряд ${gone[0]!.row}, місце ${gone[0]!.number} щойно зайняли` : 'Кілька вибраних місць щойно зайняли')
+}
+watch(seats, dropTaken)
+let watcher: ReturnType<typeof setInterval>
+onMounted(() => {
+  if (zones.value.length) watcher = setInterval(() => document.visibilityState === 'visible' && !busy.value && refresh(), 15_000)
+})
+onBeforeUnmount(() => clearInterval(watcher))
+
 // ── The basket ──────────────────────────────────────────────────────────
 const count = reactive<Record<string, number>>({})
 const items = computed(() =>
-  types.value.filter((t) => (count[t.id] ?? 0) > 0).map((t) => ({ ticket_type_id: t.id, quantity: count[t.id]! })),
+  types.value.flatMap((t) => {
+    if (t.seat_rows > 0) {
+      const ids = seatsOf(t).map((s) => s.id)
+      return ids.length ? [{ ticket_type_id: t.id, quantity: ids.length, seats: ids }] : []
+    }
+    return (count[t.id] ?? 0) > 0 ? [{ ticket_type_id: t.id, quantity: count[t.id]!, seats: [] as string[] }] : []
+  }),
 )
 const chosen = computed(() => items.value.reduce((n, i) => n + i.quantity, 0))
-const localTotal = computed(() => types.value.reduce((sum, t) => sum + t.price * (count[t.id] ?? 0), 0))
+const localTotal = computed(() => items.value.reduce((sum, i) => sum + i.quantity * types.value.find((t) => t.id === i.ticket_type_id)!.price, 0))
 
 function step(type: PublicType, by: number) {
   count[type.id] = Math.min(Math.max((count[type.id] ?? 0) + by, 0), type.available)
@@ -134,6 +166,10 @@ useHead({
         </dl>
         <p v-if="event.summary" class="summary">{{ event.summary }}</p>
         <p class="pre">{{ event.description }}</p>
+        <section v-if="zones.length" id="hall" class="stack hall-block" aria-labelledby="hall-title">
+          <h2 id="hall-title">Виберіть місця</h2>
+          <HallMap v-model="picked" :zones="zones" :seats="seats" @limit="(z) => toast.bad(`«${z.name}»: не більше ${z.max_per_order} в одному замовленні`)" />
+        </section>
       </article>
 
       <aside class="buy card rise" style="--i: 2" aria-labelledby="buy-title">
@@ -149,12 +185,20 @@ useHead({
                 <div v-if="type.description" class="small mute">{{ type.description }}</div>
                 <div class="small" :class="type.on_sale ? 'mute' : 'gone'">
                   <template v-if="!type.on_sale">Немає</template>
+                  <template v-else-if="type.seat_rows">
+                    <a v-if="!seatsOf(type).length" class="link" href="#hall">Виберіть місця на схемі</a>
+                    <span v-else class="picked-list">
+                      <button v-for="s in seatsOf(type)" :key="s.id" type="button" class="chip" :aria-label="`Прибрати: ряд ${s.row}, місце ${s.number}`" @click="unpick(s.id)">
+                        ряд {{ s.row }}, місце {{ s.number }} <span aria-hidden="true">×</span>
+                      </button>
+                    </span>
+                  </template>
                   <template v-else-if="type.available < type.max_per_order">Залишилося {{ type.available }}</template>
                   <template v-else>до {{ type.max_per_order }} в одні руки</template>
                 </div>
               </div>
               <div class="price num">{{ type.price ? money(type.price) : 'Вільний' }}</div>
-              <div v-if="type.on_sale" class="stepper" role="group" :aria-label="`Кількість: ${type.name}`">
+              <div v-if="type.on_sale && !type.seat_rows" class="stepper" role="group" :aria-label="`Кількість: ${type.name}`">
                 <button type="button" :disabled="!(count[type.id] ?? 0)" :aria-label="`Менше: ${type.name}`" @click="step(type, -1)">−</button>
                 <output class="num" aria-live="polite">{{ count[type.id] ?? 0 }}</output>
                 <button type="button" :disabled="(count[type.id] ?? 0) >= type.available" :aria-label="`Більше: ${type.name}`" @click="step(type, 1)">+</button>
@@ -253,6 +297,32 @@ useHead({
 .gone {
   color: var(--bad);
   font-weight: 700;
+}
+.hall-block {
+  margin-top: 1rem;
+  scroll-margin-top: 5rem;
+}
+.picked-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-top: 0.2rem;
+}
+.chip {
+  min-height: 28px;
+  padding: 0.15rem 0.55rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--raised);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.chip:hover {
+  border-color: var(--bad);
+  color: var(--bad);
 }
 .price {
   font-weight: 800;

@@ -83,10 +83,10 @@ const ticketTone: Record<string, [string, string]> = { valid: ['Дійсний',
       <h2>Квитки</h2>
       <div class="table-wrap" tabindex="0" role="region" aria-label="Таблиця">
         <table class="data">
-          <thead><tr><th>Код</th><th>Вид</th><th>Стан</th><th>Вхід</th></tr></thead>
+          <thead><tr><th>Код</th><th>Вид</th><th>Місце</th><th>Стан</th><th>Вхід</th></tr></thead>
           <tbody>
             <tr v-for="t in data.tickets" :key="t.id">
-              <td><code>{{ t.code }}</code></td><td>{{ t.type_name }}</td>
+              <td><code>{{ t.code }}</code></td><td>{{ t.type_name }}</td><td>{{ t.seat || '—' }}</td>
               <td><span class="badge" :class="ticketTone[t.status]?.[1]">{{ ticketTone[t.status]?.[0] }}</span></td>
               <td class="mute">{{ t.used_at ? fmt.full(t.used_at) : '—' }}</td>
             </tr>

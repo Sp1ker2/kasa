@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { buy, cards, chooseTickets, payAtBank, setChaos, site, testEvent } from './kit'
+import { buy, cards, chooseTickets, payAtBank, ready, setChaos, site, testEvent } from './kit'
 
 test.afterAll(async ({ browser }) => {
   const page = await browser.newPage()
@@ -72,6 +72,47 @@ test('an unpaid order can be cancelled', async ({ page }) => {
   await expect(page.getByText('Місця за вами ще')).toBeVisible()
   await page.getByRole('button', { name: 'Скасувати' }).click()
   await expect(page.getByRole('heading', { name: 'Замовлення скасовано' })).toBeVisible()
+})
+
+test('a buyer picks seats on the map of the hall; the next buyer finds them taken', async ({ page, browser }) => {
+  await page.goto(site)
+  await ready(page)
+  await page.getByRole('link', { name: new RegExp(testEvent) }).first().click()
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(testEvent)
+  await ready(page)
+
+  const hall = page.getByRole('region', { name: 'Схема зали' })
+  const free = hall.getByRole('button', { name: /вільне$/ })
+  const first = (await free.nth(0).getAttribute('aria-label'))!
+  const second = (await free.nth(1).getAttribute('aria-label'))!
+  const [, row, number] = first.match(/ряд (\d+), місце (\d+)/)!
+  await free.nth(0).click()
+  // The first seat is no longer "free", so the next free one is at the front again.
+  await free.nth(0).click()
+  await expect(hall.getByRole('button', { pressed: true })).toHaveCount(2)
+  await expect(page.getByRole('button', { name: /До оплати · 900 ₴/ })).toBeVisible()
+
+  // A seat picked by mistake is given back with one press.
+  await hall.getByRole('button', { name: second.replace(/вільне$/, 'обрано') }).click()
+  await expect(page.getByRole('button', { name: /До оплати · 450 ₴/ })).toBeVisible()
+
+  await page.getByLabel('Ім’я та прізвище').fill('Тест Глядач')
+  await page.getByLabel('Електронна пошта').fill('buyer@example.com')
+  await page.getByRole('button', { name: /До оплати/ }).click()
+  await payAtBank(page, cards.ok)
+  await page.waitForURL(/\/order\//)
+  await expect(page.getByText('Оплачено')).toBeVisible()
+  await expect(page.getByText(`Ряд ${row}, місце ${number}`).first()).toBeVisible()
+
+  // Another buyer, another browser: the seat cannot be pressed.
+  const other = await (await browser.newContext()).newPage()
+  await other.goto(page.url().replace(/\/order\/.*/, ''))
+  await ready(other)
+  await other.getByRole('link', { name: new RegExp(testEvent) }).first().click()
+  await ready(other)
+  await expect(other.getByRole('button', { name: first.replace(/вільне$/, 'зайняте') })).toBeDisabled()
+  await expect(other.getByRole('button', { name: second })).toBeEnabled()
+  await other.context().close()
 })
 
 test('the bank may send every webhook twice and late: still one set of tickets', async ({ page }) => {

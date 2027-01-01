@@ -3,6 +3,7 @@
 interface TicketView {
   code: string
   type_name: string
+  seat: string
   status: 'valid' | 'used' | 'void'
   used_at: string | null
   holder: string
@@ -55,6 +56,7 @@ useHead({ title: 'Квиток', meta: [{ name: 'robots', content: 'noindex' }] 
         <p v-else class="notice ok">Дійсний. Покажіть цей код на вході</p>
         <dl>
           <div><dt>Квиток</dt><dd>{{ ticket.type_name }}</dd></div>
+          <div v-if="ticket.seat"><dt>Місце</dt><dd>{{ ticket.seat }}</dd></div>
           <div><dt>На ім’я</dt><dd>{{ ticket.holder }}</dd></div>
           <div><dt>Замовлення</dt><dd>{{ ticket.order }}</dd></div>
         </dl>

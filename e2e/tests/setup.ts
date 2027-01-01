@@ -43,6 +43,8 @@ async function fixture(context: BrowserContext) {
     const types = [
       { name: 'Вхідний', price: 38000, capacity: 5000 },
       { name: 'Вільний вхід', price: 0, capacity: 5000 },
+      // A hall with numbered seats, big enough for many runs of the tests.
+      { name: 'Партер', price: 45000, seat_rows: 14, seats_per_row: 20 },
     ]
     for (const [position, type] of types.entries()) {
       await api.post(`${base}/events/${event.id}/types`, { data: { ...type, description: '', max_per_order: 10, position } })

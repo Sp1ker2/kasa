@@ -11,6 +11,7 @@ const publicPages = [
   ['sign in', 'http://kasa.localhost:3000/login'],
   ['an organizer', site],
   ['an event', `${site}/e/vinil-i-vyno`],
+  ['an event with a hall', 'http://mala-scena.kasa.localhost:3000/e/kaydasheva-simya-perezavantazhennya'],
 ] as const
 
 async function check(page: import('@playwright/test').Page, theme: 'light' | 'dark') {

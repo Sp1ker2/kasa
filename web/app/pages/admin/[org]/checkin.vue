@@ -4,8 +4,8 @@ import type { EventItem } from '~/utils/types'
 // The door. A phone's camera reads QR codes; each read asks the server,
 // which lets a ticket in exactly once. Typing the code by hand works too.
 definePageMeta({ layout: 'cabinet', middleware: ['root-only', 'auth', 'cabinet'] })
-interface DoorTicket { code: string; type_name: string; status: string; used_at: string | null; holder: string; order: string }
-interface Result { result: 'ok' | 'used' | 'void' | 'wrong_event' | 'unknown'; message: string; ticket?: { holder: string; type_name: string; used_at: string | null } }
+interface DoorTicket { code: string; type_name: string; seat: string; status: string; used_at: string | null; holder: string; order: string }
+interface Result { result: 'ok' | 'used' | 'void' | 'wrong_event' | 'unknown'; message: string; ticket?: { holder: string; type_name: string; seat: string; used_at: string | null } }
 
 const api = useApi()
 const route = useRoute()
@@ -133,6 +133,7 @@ const guests = computed(() => {
         <div v-if="last" class="result" :class="last.result" role="status" aria-live="assertive">
           <b>{{ last.message }}</b>
           <span v-if="last.ticket?.holder">{{ last.ticket.holder }} · {{ last.ticket.type_name }}</span>
+          <b v-if="last.ticket?.seat" class="where">{{ last.ticket.seat }}</b>
           <span v-if="last.result === 'used' && last.ticket?.used_at">Вхід був {{ fmt.full(last.ticket.used_at) }}</span>
         </div>
         <div v-else class="result idle">Наведіть камеру на QR-код квитка</div>
@@ -161,7 +162,7 @@ const guests = computed(() => {
           <table class="data">
             <tbody>
               <tr v-for="t in guests.slice(0, 200)" :key="t.code">
-                <td>{{ t.holder }}<div class="small mute">{{ t.type_name }} · <code>{{ t.code }}</code></div></td>
+                <td>{{ t.holder }}<div class="small mute">{{ t.type_name }}<template v-if="t.seat"> · {{ t.seat }}</template> · <code>{{ t.code }}</code></div></td>
                 <td class="right nowrap">
                   <template v-if="t.status === 'used'">
                     <span class="badge ok">Зайшов {{ t.used_at ? fmt.time(t.used_at) : '' }}</span>

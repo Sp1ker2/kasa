@@ -74,6 +74,8 @@ export interface PublicType {
   max_per_order: number
   sales_end: string | null
   on_sale: boolean
+  seat_rows: number
+  seats_per_row: number
 }
 
 export interface TicketType {
@@ -88,6 +90,18 @@ export interface TicketType {
   max_per_order: number
   sales_end: string | null
   position: number
+  // A plan of the hall: rows of numbered seats. Zero: sold by count.
+  seat_rows: number
+  seats_per_row: number
+}
+
+export interface Seat {
+  id: string
+  type_id: string
+  row: number
+  number: number
+  free?: boolean // the shop window tells only this
+  status?: 'free' | 'held' | 'sold' // the cabinet sees more
 }
 
 export type OrderStatus = 'pending' | 'paid' | 'expired' | 'cancelled' | 'refunded'
@@ -125,6 +139,7 @@ export interface Ticket {
   id: string
   code: string
   type_name: string
+  seat: string // "Ряд 3, місце 7", or empty
   status: 'valid' | 'used' | 'void'
   used_at: string | null
   url: string

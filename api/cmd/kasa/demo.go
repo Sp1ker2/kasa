@@ -38,6 +38,14 @@ type demoType struct {
 	price, seats int
 }
 
+// demoHalls gives some ticket types a plan of the hall: rows and seats in
+// a row. The key is "event title/type name".
+var demoHalls = map[string][2]int{
+	"Кайдашева сім’я. Перезавантаження/Партер":    {4, 9},
+	"Кайдашева сім’я. Перезавантаження/Амфітеатр": {3, 8},
+	"Зимовий вечір: квартет Марти Гай/Перший ряд": {1, 12},
+}
+
 type demoEvent struct {
 	title, summary, about, category, venue, city string
 	inDays, hour                                 int
@@ -82,10 +90,10 @@ var demoData = []demoOrganizer{
 		slug: "mala-scena", name: "Мала сцена", accent: "#7c3aed", owner: "teatr@kasa.localhost", ownerName: "Андрій Мельник", status: "active",
 		about: "Незалежний театр у Львові. Шістдесят крісел, жодного мікрофона.",
 		events: []demoEvent{
-			{title: "Кайдашева сім’я. Перезавантаження", category: "theatre", venue: "Мала сцена, вул. Вірменська", city: "Львів", inDays: 6, hour: 18, orders: 31, publish: true,
+			{title: "Кайдашева сім’я. Перезавантаження", category: "theatre", venue: "Мала сцена, вул. Вірменська", city: "Львів", inDays: 6, hour: 18, orders: 19, publish: true,
 				summary: "Нечуй-Левицький у декораціях сучасної кухні. Комедія на дві дії.",
 				about:   "Груша стала парковкою, а сварка лишилася тією самою. Режисерка Ірина Савчук, у ролях шестеро акторів трупи.\n\nТривалість 2 години 10 хвилин. 16+.",
-				types:   []demoType{{"Партер", "Ряди 1–4", 420_00, 36}, {"Амфітеатр", "Ряди 5–7", 300_00, 24}}},
+				types:   []demoType{{"Партер", "Чотири ряди біля сцени", 420_00, 36}, {"Амфітеатр", "Три ряди на підвищенні", 300_00, 24}}},
 			{title: "Лісова пісня при свічках", category: "theatre", venue: "Мала сцена, вул. Вірменська", city: "Львів", inDays: 15, hour: 19, orders: 12, publish: true,
 				summary: "Читання драми Лесі Українки з живою бандурою.",
 				about:   "Без декорацій і світла: лише голоси, бандура й сто свічок.",
@@ -165,6 +173,7 @@ func demo(ctx context.Context, a *app.App) error {
 		spec  demoEvent
 	}
 	var shelves []placed
+	seated := map[string]bool{} // ticket types that are sold by seat
 
 	// 1. People, organizers, events.
 	err := a.DB.System(ctx, func(tx db.Tx) error {
@@ -210,8 +219,16 @@ func demo(ctx context.Context, a *app.App) error {
 				for position, t := range e.types {
 					id := web.NewID()
 					typeIDs = append(typeIDs, id)
-					if _, err := tx.Exec(ctx, `insert into ticket_types (id, organizer_id, event_id, name, description, price, capacity, position)
-						values ($1, $2, $3, $4, $5, $6, $7, $8)`, id, org.ID, eventID, t.name, t.about, t.price, t.seats, position); err != nil {
+					hall := demoHalls[e.title+"/"+t.name]
+					if hall[0] > 0 {
+						t.seats = hall[0] * hall[1]
+						seated[id] = true
+					}
+					if _, err := tx.Exec(ctx, `insert into ticket_types (id, organizer_id, event_id, name, description, price, capacity, position, seat_rows, seats_per_row)
+						values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`, id, org.ID, eventID, t.name, t.about, t.price, t.seats, position, hall[0], hall[1]); err != nil {
+						return err
+					}
+					if err := catalog.SetPlan(ctx, tx, org.ID, eventID, id, hall[0], hall[1]); err != nil {
 						return err
 					}
 				}
@@ -257,10 +274,20 @@ func demo(ctx context.Context, a *app.App) error {
 			daysAgo := int(28 * random.Float64() * random.Float64())
 			at := time.Now().Add(-time.Duration(daysAgo)*24*time.Hour - time.Duration(random.IntN(600))*time.Minute)
 			name := firstNames[random.IntN(len(firstNames))] + " " + lastNames[random.IntN(len(lastNames))]
+			want := checkout.Want{TypeID: shelf.types[random.IntN(len(shelf.types))], Quantity: 1 + random.IntN(3)}
+			if seated[want.TypeID] {
+				// People who come together sit together.
+				if want.Seats, err = neighbours(ctx, a, want.TypeID, want.Quantity, random); err != nil {
+					return err
+				}
+				if len(want.Seats) == 0 {
+					continue // the hall is full
+				}
+			}
 			request := checkout.Request{
 				EventID: shelf.event, Name: name,
 				Email: fmt.Sprintf("buyer%d@example.com", len(sales)+1),
-				Items: []checkout.Want{{TypeID: shelf.types[random.IntN(len(shelf.types))], Quantity: 1 + random.IntN(3)}},
+				Items: []checkout.Want{want},
 			}
 			if shelf.org.Slug == "dakh" && random.IntN(6) == 0 {
 				request.Promo = "ZYMA10"
@@ -418,4 +445,26 @@ func demoIBAN(random *rand.Rand) string {
 		rem = (rem*10 + int(c-'0')) % 97
 	}
 	return fmt.Sprintf("UA%02d%s", 98-rem, bban)
+}
+
+// neighbours finds up to n free seats side by side in one row of a hall.
+func neighbours(ctx context.Context, a *app.App, typeID string, n int, random *rand.Rand) ([]string, error) {
+	var free []catalog.Seat
+	err := a.DB.System(ctx, func(tx db.Tx) (e error) {
+		free, e = db.All[catalog.Seat](ctx, tx, `select id, ticket_type_id, row, number, status from seats
+			where ticket_type_id = $1 and status = 'free' order by row, number`, typeID)
+		return e
+	})
+	if err != nil || len(free) == 0 {
+		return nil, err
+	}
+	start := random.IntN(len(free))
+	picked := []string{free[start].ID}
+	for i := start + 1; i < len(free) && len(picked) < n; i++ {
+		if free[i].Row != free[i-1].Row || free[i].Number != free[i-1].Number+1 {
+			break
+		}
+		picked = append(picked, free[i].ID)
+	}
+	return picked, nil
 }

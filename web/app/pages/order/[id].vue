@@ -116,6 +116,7 @@ useHead({ title: computed(() => (order.value ? `Замовлення ${order.val
               <div class="small">{{ fmt.when(order.event.starts_at) }}</div>
               <div class="small mute">{{ order.event.venue }}, {{ order.event.city }}</div>
               <div class="type">{{ ticket.type_name }}</div>
+              <div v-if="ticket.seat" class="seat-line">{{ ticket.seat }}</div>
               <div class="small mute">{{ order.buyer_name }}</div>
             </div>
             <div class="code">
@@ -211,6 +212,10 @@ useHead({ title: computed(() => (order.value ? `Замовлення ${order.val
   margin-top: 0.5rem;
   font-family: var(--display);
   font-weight: 700;
+}
+.seat-line {
+  font-weight: 800;
+  font-size: 1.05rem;
 }
 .code {
   display: grid;

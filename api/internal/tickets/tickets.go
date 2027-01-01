@@ -24,12 +24,13 @@ type Ticket struct {
 	EventID  string     `db:"event_id" json:"event_id"`
 	Code     string     `db:"code" json:"code"`
 	TypeName string     `db:"type_name" json:"type_name"`
+	Seat     string     `db:"seat" json:"seat"` // "Ряд 3, місце 7", or empty
 	Status   string     `db:"status" json:"status"`
 	UsedAt   *time.Time `db:"used_at" json:"used_at"`
 	URL      string     `db:"-" json:"url,omitempty"`
 }
 
-const columns = `id, order_id, event_id, code, type_name, status, used_at`
+const columns = `id, order_id, event_id, code, type_name, seat, status, used_at`
 
 type Service struct {
 	db      *db.DB
@@ -54,16 +55,21 @@ type Line struct {
 	TypeID   string
 	Name     string
 	Quantity int
+	Seats    []string // one per ticket for a type with numbered seats, else empty
 }
 
 // Issue creates one ticket per seat of a paid order.
 func (s *Service) Issue(ctx context.Context, tx db.Tx, organizerID, orderID, eventID string, lines []Line) ([]Ticket, error) {
 	var out []Ticket
 	for _, line := range lines {
-		for range line.Quantity {
-			t, err := db.One[Ticket](ctx, tx, `insert into tickets (id, organizer_id, order_id, event_id, ticket_type_id, code, type_name)
-				values ($1, $2, $3, $4, $5, $6, $7) returning `+columns,
-				web.NewID(), organizerID, orderID, eventID, line.TypeID, sign.Code(10), line.Name)
+		for i := range line.Quantity {
+			seat := ""
+			if i < len(line.Seats) {
+				seat = line.Seats[i]
+			}
+			t, err := db.One[Ticket](ctx, tx, `insert into tickets (id, organizer_id, order_id, event_id, ticket_type_id, code, type_name, seat)
+				values ($1, $2, $3, $4, $5, $6, $7, $8) returning `+columns,
+				web.NewID(), organizerID, orderID, eventID, line.TypeID, sign.Code(10), line.Name, seat)
 			if err != nil {
 				return nil, err
 			}
@@ -81,7 +87,7 @@ func Void(ctx context.Context, tx db.Tx, orderID string) error {
 }
 
 func (s *Service) ForOrder(ctx context.Context, tx db.Tx, orderID string) ([]Ticket, error) {
-	list, err := db.All[Ticket](ctx, tx, `select `+columns+` from tickets where order_id = $1 order by type_name, id`, orderID)
+	list, err := db.All[Ticket](ctx, tx, `select `+columns+` from tickets where order_id = $1 order by type_name, seat, id`, orderID)
 	for i := range list {
 		list[i].URL = s.URL(list[i].Code)
 	}
@@ -110,7 +116,7 @@ type view struct {
 	Organizer string    `db:"organizer" json:"organizer"`
 }
 
-const viewQuery = `select t.id, t.order_id, t.event_id, t.code, t.type_name, t.status, t.used_at,
+const viewQuery = `select t.id, t.order_id, t.event_id, t.code, t.type_name, t.seat, t.status, t.used_at,
 	o.buyer_name as holder, o.number, e.title, e.venue, e.city, e.starts_at, g.name as organizer
 	from tickets t join orders o on o.id = t.order_id join events e on e.id = t.event_id
 	join organizers g on g.id = t.organizer_id`
@@ -262,6 +268,7 @@ func (s *Service) handleUndo(w http.ResponseWriter, r *http.Request) error {
 type doorRow struct {
 	Code     string     `db:"code" json:"code"`
 	TypeName string     `db:"type_name" json:"type_name"`
+	Seat     string     `db:"seat" json:"seat"`
 	Status   string     `db:"status" json:"status"`
 	UsedAt   *time.Time `db:"used_at" json:"used_at"`
 	Holder   string     `db:"holder" json:"holder"`
@@ -277,7 +284,7 @@ func (s *Service) handleDoor(w http.ResponseWriter, r *http.Request) error {
 	org := tenancy.AccessOf(r.Context()).Organizer
 	var list []doorRow
 	err = s.db.Tenant(r.Context(), org.ID, func(tx db.Tx) (e error) {
-		list, e = db.All[doorRow](r.Context(), tx, `select t.code, t.type_name, t.status, t.used_at,
+		list, e = db.All[doorRow](r.Context(), tx, `select t.code, t.type_name, t.seat, t.status, t.used_at,
 			o.buyer_name as holder, o.number
 			from tickets t join orders o on o.id = t.order_id
 			where t.event_id = $1 and t.status <> 'void' order by o.buyer_name, t.code`, eventID)

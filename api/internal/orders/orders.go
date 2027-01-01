@@ -44,6 +44,8 @@ type Item struct {
 	Name         string `db:"name" json:"name"`
 	UnitPrice    int    `db:"unit_price" json:"unit_price"`
 	Quantity     int    `db:"quantity" json:"quantity"`
+	// The seats the buyer picked, for a ticket type with a plan of the hall.
+	SeatIDs []string `db:"seat_ids" json:"-"`
 }
 
 func Insert(ctx context.Context, tx db.Tx, o Order, items []Item) error {
@@ -56,13 +58,20 @@ func Insert(ctx context.Context, tx db.Tx, o Order, items []Item) error {
 		return err
 	}
 	for _, item := range items {
-		if _, err := tx.Exec(ctx, `insert into order_items (id, organizer_id, order_id, ticket_type_id, name, unit_price, quantity)
-			values ($1, $2, $3, $4, $5, $6, $7)`,
-			item.ID, o.OrganizerID, o.ID, item.TicketTypeID, item.Name, item.UnitPrice, item.Quantity); err != nil {
+		if _, err := tx.Exec(ctx, `insert into order_items (id, organizer_id, order_id, ticket_type_id, name, unit_price, quantity, seat_ids)
+			values ($1, $2, $3, $4, $5, $6, $7, $8::text[]::uuid[])`,
+			item.ID, o.OrganizerID, o.ID, item.TicketTypeID, item.Name, item.UnitPrice, item.Quantity, seatIDs(item)); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func seatIDs(item Item) []string {
+	if item.SeatIDs == nil {
+		return []string{}
+	}
+	return item.SeatIDs
 }
 
 func ByID(ctx context.Context, tx db.Tx, id string) (Order, error) {
@@ -77,7 +86,7 @@ func Lock(ctx context.Context, tx db.Tx, id string) (Order, error) {
 }
 
 func Items(ctx context.Context, tx db.Tx, orderID string) ([]Item, error) {
-	return db.All[Item](ctx, tx, `select id, ticket_type_id, name, unit_price, quantity
+	return db.All[Item](ctx, tx, `select id, ticket_type_id, name, unit_price, quantity, seat_ids::text[] as seat_ids
 		from order_items where order_id = $1 order by unit_price desc, name`, orderID)
 }
 
