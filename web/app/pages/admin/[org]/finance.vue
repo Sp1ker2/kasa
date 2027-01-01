@@ -52,7 +52,7 @@ const tone: Record<string, [string, string]> = { requested: ['Чекає', 'warn
 
     <section v-if="data.payouts.length" class="stack">
       <h2>Виплати</h2>
-      <div class="table-wrap">
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Таблиця">
         <table class="data">
           <thead><tr><th>Запит</th><th class="right">Сума</th><th>Стан</th><th>Примітка</th></tr></thead>
           <tbody>
@@ -69,7 +69,7 @@ const tone: Record<string, [string, string]> = { requested: ['Чекає', 'warn
 
     <section class="stack">
       <h2>Рух коштів</h2>
-      <div class="table-wrap">
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Таблиця">
         <table class="data">
           <thead><tr><th>Коли</th><th>Що</th><th class="right">Сума</th></tr></thead>
           <tbody>

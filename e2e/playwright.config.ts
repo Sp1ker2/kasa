@@ -9,7 +9,7 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : 'list',
   globalSetup: './tests/setup.ts',
-  use: { baseURL: 'http://kasa.localhost:3000', locale: 'uk-UA', trace: 'retain-on-failure' },
+  use: { baseURL: 'http://kasa.localhost:3000', locale: 'uk-UA', trace: process.env.CI ? 'on-first-retry' : 'off' },
   projects: [
     { name: 'desktop', use: { ...devices['Desktop Chrome'] } },
     { name: 'phone', use: { ...devices['Pixel 7'] }, testMatch: /(buyer|screens)\.spec\.ts/ },

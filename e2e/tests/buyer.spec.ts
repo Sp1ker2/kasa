@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { buy, cards, chooseTickets, payAtBank, setChaos, site } from './kit'
+import { buy, cards, chooseTickets, payAtBank, setChaos, site, testEvent } from './kit'
 
 test.afterAll(async ({ browser }) => {
   const page = await browser.newPage()
@@ -8,7 +8,7 @@ test.afterAll(async ({ browser }) => {
 })
 
 test('a buyer picks tickets, pays at the bank and gets them with QR codes', async ({ page }) => {
-  await buy(page, 'Вініл і вино', 'Вхідний', 2)
+  await buy(page, testEvent, 'Вхідний', 2)
   await expect(page.getByRole('img', { name: /QR-код квитка/ })).toHaveCount(2)
   await expect(page.getByText('Разом').locator('..')).toContainText('760 ₴')
 
@@ -23,7 +23,7 @@ test('a buyer picks tickets, pays at the bank and gets them with QR codes', asyn
 })
 
 test('a declined card keeps the order; the next card pays it', async ({ page }) => {
-  await chooseTickets(page, 'Вініл і вино', 'Вхідний', 1)
+  await chooseTickets(page, testEvent, 'Вхідний', 1)
   await page.getByRole('button', { name: /До оплати/ }).click()
   await payAtBank(page, cards.declined)
   await expect(page.getByRole('alert')).toContainText('недостатньо коштів')
@@ -36,24 +36,24 @@ test('a declined card keeps the order; the next card pays it', async ({ page }) 
 })
 
 test('a promo code lowers the price, a wrong one says so', async ({ page }) => {
-  await chooseTickets(page, 'Зимовий вечір', 'Стоячий', 2)
+  await chooseTickets(page, testEvent, 'Вхідний', 2)
   await page.getByRole('button', { name: 'Маю промокод' }).click()
   await page.getByLabel('Промокод').fill('nope')
   await expect(page.getByText('Промокод не діє')).toBeVisible()
   await page.getByLabel('Промокод').fill('zyma10')
   await expect(page.getByText('Знижка 10%')).toBeVisible()
-  await expect(page.getByRole('button', { name: /До оплати/ })).toContainText('810 ₴')
+  await expect(page.getByRole('button', { name: /До оплати/ })).toContainText('684 ₴')
 })
 
 test('free tickets need no bank', async ({ page }) => {
-  await chooseTickets(page, 'Колядки на даху', 'Вільний вхід', 2)
+  await chooseTickets(page, testEvent, 'Вільний вхід', 2)
   await page.getByRole('button', { name: 'Отримати 2 квитки' }).click()
   await page.waitForURL(/\/order\//)
   await expect(page.getByRole('img', { name: /QR-код квитка/ })).toHaveCount(2)
 })
 
 test('the form explains what is wrong with it', async ({ page }) => {
-  await chooseTickets(page, 'Вініл і вино', 'Вхідний', 1, 'Я')
+  await chooseTickets(page, testEvent, 'Вхідний', 1, 'Я')
   await page.getByLabel('Електронна пошта').fill('not-an-email')
   await page.getByRole('button', { name: /До оплати/ }).click()
   await expect(page.getByText('Ім’я: від 2 до 80 символів')).toBeVisible()
@@ -62,7 +62,7 @@ test('the form explains what is wrong with it', async ({ page }) => {
 })
 
 test('an unpaid order can be cancelled', async ({ page }) => {
-  await chooseTickets(page, 'Вініл і вино', 'Вхідний', 1)
+  await chooseTickets(page, testEvent, 'Вхідний', 1)
   // Catch the order's address on its way to the bank.
   const placed = page.waitForResponse((r) => r.url().includes('/orders') && r.request().method() === 'POST')
   await page.getByRole('button', { name: /До оплати/ }).click()
@@ -76,7 +76,7 @@ test('an unpaid order can be cancelled', async ({ page }) => {
 
 test('the bank may send every webhook twice and late: still one set of tickets', async ({ page }) => {
   await setChaos(page, { twice: true, delay: 3, drop: 1 })
-  await chooseTickets(page, 'Вініл і вино', 'Вхідний', 1)
+  await chooseTickets(page, testEvent, 'Вхідний', 1)
   await page.getByRole('button', { name: /До оплати/ }).click()
   await payAtBank(page, cards.ok)
   await page.waitForURL(/\/order\//)

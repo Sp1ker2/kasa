@@ -45,7 +45,7 @@ const conversion = computed(() => {
           <h2>Останні замовлення</h2>
           <NuxtLink class="link" :to="`/admin/${org}/orders`">Усі замовлення</NuxtLink>
         </div>
-        <div class="table-wrap">
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Таблиця">
           <table class="data">
             <thead><tr><th>Номер</th><th>Покупець</th><th>Подія</th><th class="right">Квитків</th><th class="right">Сума</th><th>Коли</th></tr></thead>
             <tbody>

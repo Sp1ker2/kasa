@@ -41,7 +41,7 @@ const closed = (p: Promo) => (p.expires_at && new Date(p.expires_at) < new Date(
       <p v-if="message" class="notice bad" role="alert">{{ message }}</p>
       <div><button class="btn" :disabled="busy">Створити</button></div>
     </form>
-    <div class="table-wrap">
+    <div class="table-wrap" tabindex="0" role="region" aria-label="Таблиця">
       <table class="data">
         <thead><tr><th>Код</th><th class="right">Знижка</th><th class="right">Використано</th><th>Стан</th><th /></tr></thead>
         <tbody>

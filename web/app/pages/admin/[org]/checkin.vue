@@ -157,7 +157,7 @@ const guests = computed(() => {
         </div>
         <label class="visually-hidden" for="guest">Пошук гостя</label>
         <input id="guest" v-model="search" class="input" type="search" placeholder="Знайти гостя за іменем" />
-        <div class="table-wrap guests">
+        <div class="table-wrap guests" tabindex="0" role="region" aria-label="Таблиця">
           <table class="data">
             <tbody>
               <tr v-for="t in guests.slice(0, 200)" :key="t.code">

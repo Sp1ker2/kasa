@@ -69,7 +69,7 @@ async function copy(text: string) {
       </div>
       <template v-if="d.status !== 'verified'">
         <p>Додайте два записи в панелі, де ви купували домен, і натисніть «Перевірити».</p>
-        <div class="table-wrap">
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Таблиця">
           <table class="data">
             <thead><tr><th>Тип</th><th>Назва</th><th>Значення</th><th /></tr></thead>
             <tbody>

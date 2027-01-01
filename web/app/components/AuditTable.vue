@@ -15,7 +15,7 @@ const words: { [key: string]: string } = {
 </script>
 
 <template>
-  <div class="table-wrap">
+  <div class="table-wrap" tabindex="0" role="region" aria-label="Таблиця">
     <table class="data">
       <thead><tr><th>Коли</th><th>Хто</th><th>Що</th><th>Над чим</th><th>Адреса</th></tr></thead>
       <tbody>

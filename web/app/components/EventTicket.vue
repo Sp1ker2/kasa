@@ -47,8 +47,7 @@ const price = computed(() => {
   box-shadow: var(--shadow);
 }
 .ticket.past {
-  filter: grayscale(0.7);
-  opacity: 0.75;
+  filter: grayscale(0.85);
 }
 .body {
   flex: 1;

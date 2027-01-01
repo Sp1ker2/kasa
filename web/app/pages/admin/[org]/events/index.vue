@@ -13,7 +13,7 @@ const tone: Record<string, [string, string]> = { draft: ['Чернетка', '']
     <PageHead title="Події">
       <NuxtLink v-if="isStaff" class="btn" :to="`/admin/${org}/events/new`">Нова подія</NuxtLink>
     </PageHead>
-    <div class="table-wrap">
+    <div class="table-wrap" tabindex="0" role="region" aria-label="Таблиця">
       <table class="data">
         <thead><tr><th>Подія</th><th>Коли</th><th>Стан</th><th>Продано</th><th class="right">Виторг</th></tr></thead>
         <tbody>

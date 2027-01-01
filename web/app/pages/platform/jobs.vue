@@ -16,7 +16,7 @@ async function retry(job: Job) {
   <div>
     <PageHead title="Фонові задачі"><button class="btn ghost" @click="load">Оновити</button></PageHead>
     <p class="mute" style="margin-bottom: 1rem">Листи, повернення й звільнення місць виконуються у фоні. Невдала задача повторюється сама, щоразу з довшою паузою, до восьми разів.</p>
-    <div class="table-wrap">
+    <div class="table-wrap" tabindex="0" role="region" aria-label="Таблиця">
       <table class="data">
         <thead><tr><th>Створено</th><th>Задача</th><th class="right">Спроб</th><th>Стан</th><th /></tr></thead>
         <tbody>

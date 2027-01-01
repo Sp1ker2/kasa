@@ -9,7 +9,7 @@ const kinds: Record<string, string> = { 'payment.succeeded': 'Оплата пр�
   <div>
     <PageHead title="Вебхуки" />
     <p class="mute" style="margin-bottom: 1rem">Усе, що надіслав платіжний провайдер. Кожне повідомлення спершу записується, потім обробляється рівно один раз, скільки б разів воно не прийшло.</p>
-    <div class="table-wrap">
+    <div class="table-wrap" tabindex="0" role="region" aria-label="Таблиця">
       <table class="data">
         <thead><tr><th>Отримано</th><th>Провайдер</th><th>Подія</th><th>Номер</th><th>Стан</th></tr></thead>
         <tbody>

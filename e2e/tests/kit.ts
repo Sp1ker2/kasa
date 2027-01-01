@@ -1,14 +1,20 @@
 import { expect, type Page } from '@playwright/test'
 
+export { testEvent } from './setup'
 export const site = 'http://dakh.kasa.localhost:3000'
 export const bank = 'http://bank.localhost:8310'
 export const cards = { ok: '4242 4242 4242 4242', declined: '4000 0000 0000 0002', sms: '4000 0000 0000 3220' }
 
+// ready waits until the page drawn by the server has come alive in the browser.
+export const ready = (page: Page) => page.locator('html[data-ready]').waitFor()
+
 // chooseTickets opens an event on the organizer's site and fills the form.
 export async function chooseTickets(page: Page, event: string, type: string, quantity: number, buyer = 'Тест Покупець') {
   await page.goto(site)
+  await ready(page)
   await page.getByRole('link', { name: new RegExp(event) }).first().click()
   await expect(page.getByRole('heading', { level: 1 })).toContainText(event)
+  await ready(page) // the link loads a whole new page
   for (let i = 0; i < quantity; i++) await page.getByRole('button', { name: `Більше: ${type}` }).click()
   await page.getByLabel('Ім’я та прізвище').fill(buyer)
   await page.getByLabel('Електронна пошта').fill('buyer@example.com')

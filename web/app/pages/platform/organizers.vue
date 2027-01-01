@@ -29,7 +29,7 @@ const tone: Record<string, [string, string]> = { pending: ['Чекає пере�
 <template>
   <div>
     <PageHead title="Організатори" />
-    <div class="table-wrap">
+    <div class="table-wrap" tabindex="0" role="region" aria-label="Таблиця">
       <table class="data">
         <thead><tr><th>Організатор</th><th>Стан</th><th class="right">Подій</th><th class="right">Обіг</th><th>Комісія, %</th><th /></tr></thead>
         <tbody>

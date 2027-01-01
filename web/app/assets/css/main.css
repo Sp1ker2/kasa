@@ -44,6 +44,7 @@
   --line: #2f2b26;
   --line-strong: #453f37;
   --brand: #ff8552;
+  --on-accent: #1c1a17;
   --accent-soft: color-mix(in oklab, var(--accent) 18%, var(--surface));
   --accent-text: color-mix(in oklab, var(--accent) 70%, white);
   --ok: #5fd39a;
@@ -357,6 +358,7 @@ textarea {
 
 /* ── Tables ──────────────────────────────────────────────────────────── */
 .table-wrap {
+  position: relative; /* keeps hidden labels inside the scroll area */
   overflow-x: auto;
   border: 1px solid var(--line);
   border-radius: var(--radius);

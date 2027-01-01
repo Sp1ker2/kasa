@@ -81,7 +81,7 @@ const ticketTone: Record<string, [string, string]> = { valid: ['Дійсний',
 
     <section v-if="data.tickets.length" class="stack">
       <h2>Квитки</h2>
-      <div class="table-wrap">
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Таблиця">
         <table class="data">
           <thead><tr><th>Код</th><th>Вид</th><th>Стан</th><th>Вхід</th></tr></thead>
           <tbody>
@@ -97,7 +97,7 @@ const ticketTone: Record<string, [string, string]> = { valid: ['Дійсний',
 
     <section v-if="data.payments.length" class="stack">
       <h2>Платежі</h2>
-      <div class="table-wrap">
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Таблиця">
         <table class="data">
           <thead><tr><th>Коли</th><th>Через</th><th class="right">Сума</th><th>Стан</th><th>Примітка</th></tr></thead>
           <tbody>

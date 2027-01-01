@@ -13,6 +13,10 @@ useHead({
 onMounted(() => {
   if (!saved.value && matchMedia('(prefers-color-scheme: dark)').matches) theme.value = 'dark'
 })
+
+// Until this moment buttons drawn by the server do not react yet. The mark
+// lets the browser tests wait for it instead of guessing.
+onMounted(() => document.documentElement.setAttribute('data-ready', ''))
 </script>
 
 <template>

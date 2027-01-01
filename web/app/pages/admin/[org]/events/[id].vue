@@ -83,7 +83,7 @@ async function removeType(t: TicketType) {
         <h2>Квитки</h2>
         <button class="btn small" @click="edit()">Додати вид квитків</button>
       </div>
-      <div class="table-wrap">
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Таблиця">
         <table class="data">
           <thead><tr><th>Назва</th><th class="right">Ціна</th><th class="right">Усього</th><th class="right">Продано</th><th class="right">У кошиках</th><th /></tr></thead>
           <tbody>

@@ -42,7 +42,7 @@ const exportUrl = computed(() => `${base.value}/orders.csv?status=${status.value
         <option v-for="(s, key) in orderStatus" :key="key" :value="key">{{ s.text }}</option>
       </select>
     </div>
-    <div class="table-wrap">
+    <div class="table-wrap" tabindex="0" role="region" aria-label="Таблиця">
       <table class="data">
         <thead><tr><th>Номер</th><th>Покупець</th><th>Подія</th><th class="right">Квитків</th><th class="right">Сума</th><th>Стан</th><th>Створено</th></tr></thead>
         <tbody>

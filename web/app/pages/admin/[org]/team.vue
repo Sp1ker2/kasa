@@ -49,7 +49,7 @@ async function act(path: string) {
       <p v-if="message" class="notice bad" role="alert">{{ message }}</p>
       <div><button class="btn" :disabled="busy">Надіслати запрошення</button></div>
     </form>
-    <div class="table-wrap">
+    <div class="table-wrap" tabindex="0" role="region" aria-label="Таблиця">
       <table class="data">
         <thead><tr><th>Людина</th><th>Роль</th><th>У команді з</th><th /></tr></thead>
         <tbody>

@@ -44,7 +44,7 @@ const isCount = (name: string) => name.startsWith('Організаторів')
         <span class="badge" :class="allOk ? 'ok' : 'bad'">{{ allOk ? 'Усе сходиться' : 'Є розбіжність' }}</span>
       </div>
       <p class="mute small">Гроші пораховано двічі: за бухгалтерською книгою і за самими замовленнями, платежами та виплатами. Числа мають збігатися до копійки.</p>
-      <div class="table-wrap">
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Таблиця">
         <table class="data">
           <thead><tr><th>Перевірка</th><th class="right">Має бути</th><th class="right">Є</th><th /></tr></thead>
           <tbody>

@@ -27,7 +27,7 @@ const tone: Record<string, [string, string]> = { requested: ['Чекає', 'warn
   <div>
     <PageHead title="Виплати" />
     <p class="mute" style="margin-bottom: 1rem">Переказ організатору робиться в банку вручну. Після переказу натисніть «Надіслано»: сума піде з книги.</p>
-    <div class="table-wrap">
+    <div class="table-wrap" tabindex="0" role="region" aria-label="Таблиця">
       <table class="data">
         <thead><tr><th>Запит</th><th>Організатор</th><th>IBAN</th><th class="right">Сума</th><th>Стан</th><th /></tr></thead>
         <tbody>
