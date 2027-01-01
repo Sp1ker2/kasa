@@ -1,1 +1,1 @@
-{"name":"kasa-e2e","private":true,"type":"module","scripts":{"test":"playwright test"},"devDependencies":{"@axe-core/playwright":"^4.14.1","@playwright/test":"^1.66.1","@types/node":"^22.20.8","typescript":"^7.1.2"}}
+{"name":"kasa-e2e","private":true,"type":"module","scripts":{"test":"playwright test"},"devDependencies":{"@axe-core/playwright":"^4.14.1","@playwright/test":"^1.66.1","@types/node":"^26.6.12","typescript":"^7.1.2"}}
