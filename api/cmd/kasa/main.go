@@ -53,6 +53,18 @@ func run() error {
 		slog.Info("migration applied", "name", name)
 	}
 
+	// Row level security does not exist for a superuser: PostgreSQL lets such
+	// a role read every row. The server must run as an ordinary role.
+	var almighty bool
+	if err := database.System(ctx, func(tx db.Tx) error {
+		return tx.QueryRow(ctx, `select rolsuper or rolbypassrls from pg_roles where rolname = current_user`).Scan(&almighty)
+	}); err != nil {
+		return err
+	}
+	if almighty {
+		return errors.New("the database role is a superuser, so row level security is off for it: connect as an ordinary role (see README)")
+	}
+
 	// Search ignores the case of letters, and PostgreSQL can do that for
 	// Ukrainian only in a database created with a UTF-8 locale.
 	database.System(ctx, func(tx db.Tx) error {

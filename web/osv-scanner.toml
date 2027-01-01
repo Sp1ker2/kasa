@@ -1,0 +1,20 @@
+# Four advisories about Nuxt that do not apply to the version used here.
+# Each was fixed in Nuxt 4.6.2 or 4.6.4; this project uses 4.7.1. The scanner
+# still reports them because the same advisory lists the 3.x line as
+# affected with no fixed version, and it reads that range as "everything".
+
+[[IgnoredVulns]]
+id = "GHSA-f3x9-2chm-73c8"
+reason = "Fixed in Nuxt 4.6.4; 4.7.1 is used."
+
+[[IgnoredVulns]]
+id = "GHSA-hf59-9xwc-2g4p"
+reason = "Fixed in Nuxt 4.6.4; 4.7.1 is used."
+
+[[IgnoredVulns]]
+id = "GHSA-vjh5-4x84-xrqp"
+reason = "Fixed in Nuxt 4.6.2; 4.7.1 is used."
+
+[[IgnoredVulns]]
+id = "GHSA-96x6-fvhx-49hg"
+reason = "Fixed in Nuxt 4.6.4; 4.7.1 is used."

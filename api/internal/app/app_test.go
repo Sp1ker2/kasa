@@ -92,6 +92,14 @@ func TestMain(m *testing.M) {
 	if err != nil {
 		panic(err)
 	}
+	var almighty bool
+	if err := conn.QueryRow(ctx, `select rolsuper or rolbypassrls from pg_roles where rolname = current_user`).Scan(&almighty); err != nil {
+		panic(err)
+	}
+	if almighty {
+		fmt.Println("TEST_DATABASE_URL connects as a superuser; row level security does not apply to one. Use an ordinary role.")
+		os.Exit(1)
+	}
 	if _, err := conn.Exec(ctx, `drop schema public cascade; create schema public`); err != nil {
 		panic(err)
 	}

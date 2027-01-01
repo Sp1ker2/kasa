@@ -9,15 +9,17 @@ services:
     image: postgres:17-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_USER: kasa
-      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
-      POSTGRES_DB: kasa
+      # The superuser only creates the database (deploy/initdb.sh). The
+      # server connects as "kasa", an ordinary role.
+      POSTGRES_PASSWORD: ${DB_ADMIN_PASSWORD:?set DB_ADMIN_PASSWORD in .env}
+      KASA_DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
       # A UTF-8 locale: search must not care about the case of Cyrillic letters.
       POSTGRES_INITDB_ARGS: --locale-provider=icu --icu-locale=uk-UA --encoding=UTF8
     volumes:
       - db:/var/lib/postgresql/data
+      - ./deploy/initdb.sh:/docker-entrypoint-initdb.d/10-kasa.sh:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U kasa -d kasa"]
+      test: ["CMD-SHELL", "pg_isready -U kasa -d kasa -h 127.0.0.1"]
       interval: 5s
       timeout: 3s
       retries: 20

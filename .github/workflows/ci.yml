@@ -10,9 +10,9 @@ jobs:
     services:
       postgres:
         image: postgres:17-alpine
-        env: { POSTGRES_USER: kasa, POSTGRES_PASSWORD: kasa, POSTGRES_DB: kasa_test }
+        env: { POSTGRES_PASSWORD: postgres }
         ports: ["5432:5432"]
-        options: --health-cmd "pg_isready -U kasa" --health-interval 2s --health-retries 30
+        options: --health-cmd "pg_isready -U postgres" --health-interval 2s --health-retries 30
     defaults: { run: { working-directory: api } }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -20,6 +20,12 @@ jobs:
         with: { go-version-file: api/go.mod, cache-dependency-path: api/go.sum }
       - run: test -z "$(gofmt -l .)"
       - run: go vet ./...
+      # An ordinary role, not a superuser: row level security does not apply to superusers.
+      - name: Database role
+        working-directory: .
+        run: |
+          psql postgres://postgres:postgres@127.0.0.1:5432/postgres -v ON_ERROR_STOP=1 \
+            -c "create role kasa login password 'kasa'" -c "create database kasa_test owner kasa"
       # The tests run against a real PostgreSQL: row level security, locks
       # and triggers are the things being tested.
       - run: go test -race -count=1 ./...
@@ -52,15 +58,20 @@ jobs:
     services:
       postgres:
         image: postgres:17-alpine
-        env: { POSTGRES_USER: kasa, POSTGRES_PASSWORD: kasa, POSTGRES_DB: kasa }
+        env: { POSTGRES_PASSWORD: postgres }
         ports: ["5432:5432"]
-        options: --health-cmd "pg_isready -U kasa" --health-interval 2s --health-retries 30
+        options: --health-cmd "pg_isready -U postgres" --health-interval 2s --health-retries 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with: { go-version-file: api/go.mod, cache-dependency-path: api/go.sum }
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
+      # An ordinary role, not a superuser: row level security does not apply to superusers.
+      - name: Database role
+        run: |
+          psql postgres://postgres:postgres@127.0.0.1:5432/postgres -v ON_ERROR_STOP=1 \
+            -c "create role kasa login password 'kasa'" -c "create database kasa owner kasa"
       - name: Names of the local sites
         run: echo "127.0.0.1 kasa.localhost dakh.kasa.localhost likhtari.kasa.localhost nobody.kasa.localhost jazz.localhost bank.localhost" | sudo tee -a /etc/hosts
       - name: Start everything with demo data
@@ -82,5 +93,5 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: cp deploy/env.example .env && sed -i 's/^\(DB_PASSWORD\|KASA_SECRET\|ADMIN_PASSWORD\|BANK_SECRET\)=$/\1=only-for-the-build-check-0123456789/' .env
+      - run: cp deploy/env.example .env && sed -i 's/^\(DB_ADMIN_PASSWORD\|DB_PASSWORD\|KASA_SECRET\|ADMIN_PASSWORD\|BANK_SECRET\)=$/\1=only-for-the-build-check-0123456789/' .env
       - run: docker compose config --quiet && docker compose build
