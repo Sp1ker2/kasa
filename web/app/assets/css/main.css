@@ -475,3 +475,21 @@ table.data {
     color: #000;
   }
 }
+
+/* The colours of the zones of a hall: the map and the editor share them. */
+:root {
+  --zone-1: #b23a0a;
+  --zone-2: #0f766e;
+  --zone-3: #6d28d9;
+  --zone-4: #1d4ed8;
+}
+:root[data-theme='dark'] {
+  --zone-1: #ff9466;
+  --zone-2: #4fd1c5;
+  --zone-3: #b79cff;
+  --zone-4: #8ab4ff;
+}
+.tone-1 { --zone: var(--zone-1); }
+.tone-2 { --zone: var(--zone-2); }
+.tone-3 { --zone: var(--zone-3); }
+.tone-4 { --zone: var(--zone-4); }

@@ -38,12 +38,36 @@ type demoType struct {
 	price, seats int
 }
 
-// demoHalls gives some ticket types a plan of the hall: rows and seats in
-// a row. The key is "event title/type name".
-var demoHalls = map[string][2]int{
-	"Кайдашева сім’я. Перезавантаження/Партер":    {4, 9},
-	"Кайдашева сім’я. Перезавантаження/Амфітеатр": {3, 8},
-	"Зимовий вечір: квартет Марти Гай/Перший ряд": {1, 12},
+// demoHalls are halls drawn by hand, the way an organizer draws them in
+// the cabinet. A letter is a seat of the ticket type that begins with it;
+// a dot is an empty place: an aisle, a step, the sound desk.
+var demoHalls = map[string][]string{
+	"Кайдашева сім’я. Перезавантаження": {
+		"..ППП.ППП..",
+		".ПППП.ПППП.",
+		"ППППП.ППППП",
+		"ППППП.ППППП",
+		"...........",
+		"АААА...АААА",
+		"ААААА.ААААА",
+		".АААА.АААА.",
+	},
+	"Зимовий вечір: квартет Марти Гай": {
+		"..ПППП.ПППП..",
+		".ПП.......ПП.",
+	},
+}
+
+// demoHall turns a drawing into seats.
+func demoHall(drawing []string, types map[rune]string) (spots []catalog.Spot) {
+	for y, line := range drawing {
+		for x, letter := range []rune(line) {
+			if id, ok := types[letter]; ok {
+				spots = append(spots, catalog.Spot{TypeID: id, X: x, Y: y})
+			}
+		}
+	}
+	return spots
 }
 
 type demoEvent struct {
@@ -216,21 +240,21 @@ func demo(ctx context.Context, a *app.App) error {
 					return err
 				}
 				var typeIDs []string
+				letters := map[rune]string{}
 				for position, t := range e.types {
 					id := web.NewID()
 					typeIDs = append(typeIDs, id)
-					hall := demoHalls[e.title+"/"+t.name]
-					if hall[0] > 0 {
-						t.seats = hall[0] * hall[1]
+					if _, err := tx.Exec(ctx, `insert into ticket_types (id, organizer_id, event_id, name, description, price, capacity, position)
+						values ($1, $2, $3, $4, $5, $6, $7, $8)`, id, org.ID, eventID, t.name, t.about, t.price, t.seats, position); err != nil {
+						return err
+					}
+					if drawing := demoHalls[e.title]; strings.ContainsRune(strings.Join(drawing, ""), []rune(t.name)[0]) {
+						letters[[]rune(t.name)[0]] = id
 						seated[id] = true
 					}
-					if _, err := tx.Exec(ctx, `insert into ticket_types (id, organizer_id, event_id, name, description, price, capacity, position, seat_rows, seats_per_row)
-						values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`, id, org.ID, eventID, t.name, t.about, t.price, t.seats, position, hall[0], hall[1]); err != nil {
-						return err
-					}
-					if err := catalog.SetPlan(ctx, tx, org.ID, eventID, id, hall[0], hall[1]); err != nil {
-						return err
-					}
+				}
+				if err := catalog.Draw(ctx, tx, org.ID, eventID, demoHall(demoHalls[e.title], letters)); err != nil {
+					return err
 				}
 				shelves = append(shelves, placed{org: org, event: eventID, types: typeIDs, spec: e})
 			}
@@ -451,7 +475,7 @@ func demoIBAN(random *rand.Rand) string {
 func neighbours(ctx context.Context, a *app.App, typeID string, n int, random *rand.Rand) ([]string, error) {
 	var free []catalog.Seat
 	err := a.DB.System(ctx, func(tx db.Tx) (e error) {
-		free, e = db.All[catalog.Seat](ctx, tx, `select id, ticket_type_id, row, number, status from seats
+		free, e = db.All[catalog.Seat](ctx, tx, `select id, ticket_type_id, row, number, status, x, y from seats
 			where ticket_type_id = $1 and status = 'free' order by row, number`, typeID)
 		return e
 	})

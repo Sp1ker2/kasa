@@ -59,6 +59,7 @@
 | POST | `/api/admin/{org}/events/{id}/types` | власник, менеджер |
 | PUT | `/api/admin/{org}/events/{id}/types/{type}` | власник, менеджер |
 | DELETE | `/api/admin/{org}/events/{id}/types/{type}` | власник, менеджер |
+| PUT | `/api/admin/{org}/events/{id}/hall` | власник, менеджер |
 | GET | `/api/admin/{org}/finance` | власник |
 | DELETE | `/api/admin/{org}/invites/{id}` | власник |
 | GET | `/api/admin/{org}/orders` | власник, менеджер |

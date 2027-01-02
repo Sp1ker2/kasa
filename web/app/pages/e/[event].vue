@@ -28,7 +28,7 @@ const over = computed(() => new Date(event.value.starts_at).getTime() < Date.now
 // Ticket types with a plan are bought seat by seat on a map of the hall;
 // the rest by count, with the plus and minus buttons.
 const seats = computed(() => data.value!.seats ?? [])
-const zones = computed(() => (over.value ? [] : types.value.filter((t) => t.seat_rows > 0)))
+const zones = computed(() => (over.value ? [] : types.value.filter((t) => t.seated)))
 const picked = ref<string[]>([])
 const pickedSeats = computed(() => seats.value.filter((s) => picked.value.includes(s.id)).sort((a, b) => a.row - b.row || a.number - b.number))
 const seatsOf = (type: PublicType) => pickedSeats.value.filter((s) => s.type_id === type.id)
@@ -54,7 +54,7 @@ onBeforeUnmount(() => clearInterval(watcher))
 const count = reactive<Record<string, number>>({})
 const items = computed(() =>
   types.value.flatMap((t) => {
-    if (t.seat_rows > 0) {
+    if (t.seated) {
       const ids = seatsOf(t).map((s) => s.id)
       return ids.length ? [{ ticket_type_id: t.id, quantity: ids.length, seats: ids }] : []
     }
@@ -168,7 +168,7 @@ useHead({
         <p class="pre">{{ event.description }}</p>
         <section v-if="zones.length" id="hall" class="stack hall-block" aria-labelledby="hall-title">
           <h2 id="hall-title">Виберіть місця</h2>
-          <HallMap v-model="picked" :zones="zones" :seats="seats" @limit="(z) => toast.bad(`«${z.name}»: не більше ${z.max_per_order} в одному замовленні`)" />
+          <HallMap v-model="picked" :zones="zones.length ? types : []" :seats="seats" @limit="(z) => toast.bad(`«${z.name}»: не більше ${z.max_per_order} в одному замовленні`)" />
         </section>
       </article>
 
@@ -185,7 +185,7 @@ useHead({
                 <div v-if="type.description" class="small mute">{{ type.description }}</div>
                 <div class="small" :class="type.on_sale ? 'mute' : 'gone'">
                   <template v-if="!type.on_sale">Немає</template>
-                  <template v-else-if="type.seat_rows">
+                  <template v-else-if="type.seated">
                     <a v-if="!seatsOf(type).length" class="link" href="#hall">Виберіть місця на схемі</a>
                     <span v-else class="picked-list">
                       <button v-for="s in seatsOf(type)" :key="s.id" type="button" class="chip" :aria-label="`Прибрати: ряд ${s.row}, місце ${s.number}`" @click="unpick(s.id)">
@@ -198,7 +198,7 @@ useHead({
                 </div>
               </div>
               <div class="price num">{{ type.price ? money(type.price) : 'Вільний' }}</div>
-              <div v-if="type.on_sale && !type.seat_rows" class="stepper" role="group" :aria-label="`Кількість: ${type.name}`">
+              <div v-if="type.on_sale && !type.seated" class="stepper" role="group" :aria-label="`Кількість: ${type.name}`">
                 <button type="button" :disabled="!(count[type.id] ?? 0)" :aria-label="`Менше: ${type.name}`" @click="step(type, -1)">−</button>
                 <output class="num" aria-live="polite">{{ count[type.id] ?? 0 }}</output>
                 <button type="button" :disabled="(count[type.id] ?? 0) >= type.available" :aria-label="`Більше: ${type.name}`" @click="step(type, 1)">+</button>

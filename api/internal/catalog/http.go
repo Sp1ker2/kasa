@@ -44,6 +44,7 @@ func (s *Service) Routes(mux *http.ServeMux) {
 	mux.Handle("POST /api/admin/{org}/events/{id}/types", staff(web.Handler(s.handleTypeSave)))
 	mux.Handle("PUT /api/admin/{org}/events/{id}/types/{type}", staff(web.Handler(s.handleTypeSave)))
 	mux.Handle("DELETE /api/admin/{org}/events/{id}/types/{type}", staff(web.Handler(s.handleTypeDelete)))
+	mux.Handle("PUT /api/admin/{org}/events/{id}/hall", staff(web.Handler(s.handleHall)))
 	mux.Handle("GET /api/admin/{org}/promos", staff(web.Handler(s.handlePromos)))
 	mux.Handle("POST /api/admin/{org}/promos", staff(web.Handler(s.handlePromoCreate)))
 	mux.Handle("DELETE /api/admin/{org}/promos/{id}", staff(web.Handler(s.handlePromoDelete)))
@@ -118,8 +119,7 @@ type PublicType struct {
 	MaxPerOrder int        `json:"max_per_order"`
 	SalesEnd    *time.Time `json:"sales_end"`
 	OnSale      bool       `json:"on_sale"`
-	SeatRows    int        `json:"seat_rows"`
-	SeatsPerRow int        `json:"seats_per_row"`
+	Seated      bool       `json:"seated"`
 }
 
 // PublicSeat is a seat as a buyer sees it: free or not, and nothing about who took it.
@@ -128,6 +128,8 @@ type PublicSeat struct {
 	TypeID string `json:"type_id"`
 	Row    int    `json:"row"`
 	Number int    `json:"number"`
+	X      int    `json:"x"`
+	Y      int    `json:"y"`
 	Free   bool   `json:"free"`
 }
 
@@ -156,7 +158,7 @@ func (s *Service) handlePublicEvent(w http.ResponseWriter, r *http.Request) erro
 	}
 	hall := make([]PublicSeat, 0, len(seats))
 	for _, seat := range seats {
-		hall = append(hall, PublicSeat{ID: seat.ID, TypeID: seat.TypeID, Row: seat.Row, Number: seat.Number, Free: seat.Status == "free"})
+		hall = append(hall, PublicSeat{ID: seat.ID, TypeID: seat.TypeID, Row: seat.Row, Number: seat.Number, X: seat.X, Y: seat.Y, Free: seat.Status == "free"})
 	}
 	now := time.Now()
 	over := card.StartsAt.Before(now)
@@ -165,8 +167,8 @@ func (s *Service) handlePublicEvent(w http.ResponseWriter, r *http.Request) erro
 		public = append(public, PublicType{
 			ID: t.ID, Name: t.Name, Description: t.Description, Price: t.Price,
 			Available: min(t.Available(), t.MaxPerOrder), MaxPerOrder: t.MaxPerOrder, SalesEnd: t.SalesEnd,
-			OnSale:   !over && t.Available() > 0 && (t.SalesEnd == nil || t.SalesEnd.After(now)),
-			SeatRows: t.SeatRows, SeatsPerRow: t.SeatsPerRow,
+			OnSale: !over && t.Available() > 0 && (t.SalesEnd == nil || t.SalesEnd.After(now)),
+			Seated: t.Seated,
 		})
 	}
 	return web.OK(w, map[string]any{"event": card, "types": public, "seats": hall})
@@ -460,8 +462,6 @@ func (s *Service) handleTypeSave(w http.ResponseWriter, r *http.Request) error {
 		MaxPerOrder int        `json:"max_per_order"`
 		SalesEnd    *time.Time `json:"sales_end"`
 		Position    int        `json:"position"`
-		SeatRows    int        `json:"seat_rows"`
-		SeatsPerRow int        `json:"seats_per_row"`
 	}
 	if err := web.Read(r, &in); err != nil {
 		return err
@@ -482,18 +482,10 @@ func (s *Service) handleTypeSave(w http.ResponseWriter, r *http.Request) error {
 	if in.Price < 0 || in.Price > 10_000_000 || (in.Price > 0 && in.Price < 1000) {
 		v.Add("price", "Ціна: 0 або від 10 до 100 000 ₴")
 	}
-	if in.SeatRows != 0 || in.SeatsPerRow != 0 {
-		// With a plan of the hall the number of tickets is the number of seats.
-		if in.SeatRows < 1 || in.SeatRows > 40 {
-			v.Add("seat_rows", "Рядів: від 1 до 40")
-		}
-		if in.SeatsPerRow < 1 || in.SeatsPerRow > 60 {
-			v.Add("seats_per_row", "Місць у ряду: від 1 до 60")
-		}
-		in.Capacity = in.SeatRows * in.SeatsPerRow
-	}
-	if len(v) == 0 && (in.Capacity < 1 || in.Capacity > 100_000) {
-		v.Add("capacity", "Кількість: від 1 до 100 000")
+	// Zero is for a zone of the hall: its seats are drawn later, and
+	// their number becomes the number of tickets.
+	if in.Capacity < 0 || in.Capacity > 100_000 {
+		v.Add("capacity", "Кількість: від 0 до 100 000")
 	}
 	if in.MaxPerOrder < 1 || in.MaxPerOrder > 50 {
 		v.Add("max_per_order", "В одні руки: від 1 до 50")
@@ -503,7 +495,6 @@ func (s *Service) handleTypeSave(w http.ResponseWriter, r *http.Request) error {
 	}
 	org := tenancy.AccessOf(r.Context()).Organizer
 	var t TicketType
-	planChanged := false
 	err = s.db.Tenant(r.Context(), org.ID, func(tx db.Tx) error {
 		event, err := EventByID(r.Context(), tx, eventID)
 		if db.NotFound(err) {
@@ -514,48 +505,28 @@ func (s *Service) handleTypeSave(w http.ResponseWriter, r *http.Request) error {
 		}
 		if r.Method == http.MethodPost {
 			t, err = db.One[TicketType](r.Context(), tx, `insert into ticket_types
-				(id, organizer_id, event_id, name, description, price, capacity, max_per_order, sales_end, position, seat_rows, seats_per_row)
-				values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) returning `+typeColumns,
-				web.NewID(), org.ID, eventID, in.Name, in.Description, in.Price, in.Capacity, in.MaxPerOrder, in.SalesEnd, in.Position,
-				in.SeatRows, in.SeatsPerRow)
-			planChanged = true
+				(id, organizer_id, event_id, name, description, price, capacity, max_per_order, sales_end, position)
+				values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) returning `+typeColumns,
+				web.NewID(), org.ID, eventID, in.Name, in.Description, in.Price, in.Capacity, in.MaxPerOrder, in.SalesEnd, in.Position)
 		} else {
 			typeID, idErr := web.ID(r, "type")
 			if idErr != nil {
 				return idErr
 			}
-			// The hall cannot be rebuilt under the people who already sit in it.
-			before, findErr := db.One[TicketType](r.Context(), tx, `select `+typeColumns+` from ticket_types
-				where id = $1 and event_id = $2 for update`, typeID, eventID)
-			if db.NotFound(findErr) {
-				return web.ErrNotFound
-			}
-			if findErr != nil {
-				return findErr
-			}
-			planChanged = before.SeatRows != in.SeatRows || before.SeatsPerRow != in.SeatsPerRow
-			if planChanged && before.Sold+before.Held > 0 {
-				return web.Invalid{"seat_rows": "Схему зали не можна змінити: на ці місця вже є замовлення"}.Err()
-			}
 			// The price of a type that is already selling stays: orders hold
 			// their own copy, but a changed price under a buyer's hands is a surprise.
 			t, err = db.One[TicketType](r.Context(), tx, `update ticket_types set name = $3, description = $4,
 				price = case when sold + held > 0 then price else $5 end,
-				capacity = $6, max_per_order = $7, sales_end = $8, position = $9, seat_rows = $10, seats_per_row = $11
-				where id = $1 and event_id = $2 and $6 >= sold + held returning `+typeColumns,
-				typeID, eventID, in.Name, in.Description, in.Price, in.Capacity, in.MaxPerOrder, in.SalesEnd, in.Position,
-				in.SeatRows, in.SeatsPerRow)
+				capacity = case when seated then capacity else $6 end,
+				max_per_order = $7, sales_end = $8, position = $9
+				where id = $1 and event_id = $2 and (seated or $6 >= sold + held) returning `+typeColumns,
+				typeID, eventID, in.Name, in.Description, in.Price, in.Capacity, in.MaxPerOrder, in.SalesEnd, in.Position)
 			if db.NotFound(err) {
 				return web.Invalid{"capacity": "Не менше, ніж уже продано й заброньовано"}.Err()
 			}
 		}
 		if err != nil {
 			return err
-		}
-		if planChanged {
-			if err := SetPlan(r.Context(), tx, org.ID, eventID, t.ID, t.SeatRows, t.SeatsPerRow); err != nil {
-				return err
-			}
 		}
 		return audit.Write(r.Context(), tx, s.auth.ActorOf(r), org.ID, "tickets.saved", event.Title+": "+t.Name,
 			map[string]int{"price": t.Price, "capacity": t.Capacity})
@@ -594,6 +565,50 @@ func (s *Service) handleTypeDelete(w http.ResponseWriter, r *http.Request) error
 		return err
 	}
 	return web.NoContent(w)
+}
+
+// handleHall saves the hall as the organizer has drawn it: every seat
+// with its place on the sheet and its zone.
+func (s *Service) handleHall(w http.ResponseWriter, r *http.Request) error {
+	eventID, err := web.ID(r, "id")
+	if err != nil {
+		return err
+	}
+	var in struct {
+		Seats []Spot `json:"seats"`
+	}
+	if err := web.Read(r, &in); err != nil {
+		return err
+	}
+	org := tenancy.AccessOf(r.Context()).Organizer
+	var types []TicketType
+	seats := []Seat{}
+	err = s.db.Tenant(r.Context(), org.ID, func(tx db.Tx) error {
+		event, err := EventByID(r.Context(), tx, eventID)
+		if db.NotFound(err) {
+			return web.ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if err := Draw(r.Context(), tx, org.ID, eventID, in.Seats); err != nil {
+			return err
+		}
+		if types, err = Types(r.Context(), tx, eventID); err != nil {
+			return err
+		}
+		if list, err := Seats(r.Context(), tx, eventID); err != nil {
+			return err
+		} else if list != nil {
+			seats = list
+		}
+		return audit.Write(r.Context(), tx, s.auth.ActorOf(r), org.ID, "hall.saved", event.Title,
+			map[string]any{"seats": len(seats)})
+	})
+	if err != nil {
+		return err
+	}
+	return web.OK(w, map[string]any{"types": types, "seats": seats})
 }
 
 // ── The cabinet: promo codes ──────────────────────────────────────────────

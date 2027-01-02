@@ -74,8 +74,7 @@ export interface PublicType {
   max_per_order: number
   sales_end: string | null
   on_sale: boolean
-  seat_rows: number
-  seats_per_row: number
+  seated: boolean // sold by seat, on the map of the hall
 }
 
 export interface TicketType {
@@ -90,9 +89,8 @@ export interface TicketType {
   max_per_order: number
   sales_end: string | null
   position: number
-  // A plan of the hall: rows of numbered seats. Zero: sold by count.
-  seat_rows: number
-  seats_per_row: number
+  // Sold by seat: a zone of the hall the organizer has drawn.
+  seated: boolean
 }
 
 export interface Seat {
@@ -100,6 +98,9 @@ export interface Seat {
   type_id: string
   row: number
   number: number
+  // Where the seat is drawn on the sheet of the hall.
+  x: number
+  y: number
   free?: boolean // the shop window tells only this
   status?: 'free' | 'held' | 'sold' // the cabinet sees more
 }

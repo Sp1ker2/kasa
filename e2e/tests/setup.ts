@@ -43,12 +43,19 @@ async function fixture(context: BrowserContext) {
     const types = [
       { name: 'Вхідний', price: 38000, capacity: 5000 },
       { name: 'Вільний вхід', price: 0, capacity: 5000 },
-      // A hall with numbered seats, big enough for many runs of the tests.
-      { name: 'Партер', price: 45000, seat_rows: 14, seats_per_row: 20 },
+      // A zone of the hall: its seats are drawn below.
+      { name: 'Партер', price: 45000, capacity: 0 },
     ]
+    let parterre = ''
     for (const [position, type] of types.entries()) {
-      await api.post(`${base}/events/${event.id}/types`, { data: { ...type, description: '', max_per_order: 10, position } })
+      const made = await api.post(`${base}/events/${event.id}/types`, { data: { ...type, description: '', max_per_order: 10, position } })
+      parterre = (await made.json()).id
     }
+    // A hall with an aisle in the middle, big enough for many runs of the tests.
+    const seats = []
+    for (let y = 0; y < 14; y++) for (let x = 0; x < 21; x++) if (x !== 10) seats.push({ type_id: parterre, x, y })
+    const hall = await api.put(`${base}/events/${event.id}/hall`, { data: { seats } })
+    if (!hall.ok()) throw new Error(`Cannot draw the test hall: ${await hall.text()}`)
     await api.post(`${base}/events/${event.id}/status`, { data: { status: 'published' } })
   }
   await context.close()

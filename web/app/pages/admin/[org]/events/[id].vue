@@ -17,7 +17,10 @@ async function load() {
   types.value = res.types
   seats.value = res.seats
 }
-const hasHall = computed(() => types.value.some((t) => t.seat_rows > 0))
+function hallSaved(hall: { types: TicketType[]; seats: Seat[] }) {
+  types.value = hall.types
+  seats.value = hall.seats
+}
 onMounted(load)
 const publicUrl = computed(() => `${cabinet.value?.url}/e/${event.value?.slug}`)
 
@@ -37,7 +40,7 @@ const remove = () =>
   })
 
 // ── Ticket types ────────────────────────────────────────────────────────
-const blank = { id: '', name: '', description: '', price: '', capacity: '', max_per_order: 10, seated: false, seat_rows: '', seats_per_row: '' }
+const blank = { id: '', name: '', description: '', price: '', capacity: '', max_per_order: 10, seated: false }
 const editing = ref<typeof blank | null>(null)
 const typeForm = useForm()
 const dialogOpen = computed({ get: () => !!editing.value, set: (v) => !v && (editing.value = null) })
@@ -45,7 +48,7 @@ const dialogOpen = computed({ get: () => !!editing.value, set: (v) => !v && (edi
 function edit(t?: TicketType) {
   typeForm.errors.value = {}
   typeForm.message.value = ''
-  editing.value = t ? { id: t.id, name: t.name, description: t.description, price: String(t.price / 100), capacity: String(t.capacity), max_per_order: t.max_per_order, seated: t.seat_rows > 0, seat_rows: String(t.seat_rows || ''), seats_per_row: String(t.seats_per_row || '') } : { ...blank }
+  editing.value = t ? { id: t.id, name: t.name, description: t.description, price: String(t.price / 100), capacity: String(t.capacity), max_per_order: t.max_per_order, seated: t.seated } : { ...blank }
 }
 const saveType = () =>
   typeForm.submit(async () => {
@@ -53,17 +56,12 @@ const saveType = () =>
     const body = {
       name: t.name, description: t.description, max_per_order: Number(t.max_per_order),
       price: Math.round(Number(String(t.price).replace(',', '.')) * 100) || 0, capacity: Number(t.capacity) || 0, position: types.value.length,
-      seat_rows: t.seated ? Number(t.seat_rows) || 0 : 0, seats_per_row: t.seated ? Number(t.seats_per_row) || 0 : 0,
     }
     await api(`${link.value}/types${t.id ? `/${t.id}` : ''}`, { method: t.id ? 'PUT' : 'POST', body })
     editing.value = null
     await load()
     toast.ok('Квитки збережено')
   })
-const planSize = computed(() => {
-  const n = (Number(editing.value?.seat_rows) || 0) * (Number(editing.value?.seats_per_row) || 0)
-  return n ? `Разом ${plural(n, 'місце', 'місця', 'місць')}` : 'Зони йдуть від сцени в порядку списку'
-})
 async function removeType(t: TicketType) {
   try {
     await api(`${link.value}/types/${t.id}`, { method: 'DELETE' })
@@ -99,7 +97,7 @@ async function removeType(t: TicketType) {
               <td>
                 <b>{{ t.name }}</b>
                 <div v-if="t.description" class="small mute">{{ t.description }}</div>
-                <div v-if="t.seat_rows" class="small mute">Місця в залі: {{ plural(t.seat_rows, 'ряд', 'ряди', 'рядів') }} по {{ t.seats_per_row }}</div>
+                <div v-if="t.seated" class="small mute">Місця на схемі зали</div>
               </td>
               <td class="right num nowrap">{{ t.price ? money(t.price) : 'Вільний' }}</td>
               <td class="right num">{{ t.capacity }}</td>
@@ -116,9 +114,9 @@ async function removeType(t: TicketType) {
       </div>
     </section>
 
-    <section v-if="hasHall" class="stack">
-      <h2>Зала</h2>
-      <HallMap readonly :zones="types" :seats="seats" />
+    <section class="stack" aria-labelledby="hall-title">
+      <h2 id="hall-title">Зала</h2>
+      <HallEditor :types="types" :seats="seats" :link="link" @saved="hallSaved" />
     </section>
 
     <section class="stack">
@@ -148,20 +146,8 @@ async function removeType(t: TicketType) {
         <FormField v-slot="f" label="Ціна, ₴" hint="0: вільний вхід" :error="typeForm.errors.value.price">
           <input :id="f.id" v-model="editing.price" inputmode="decimal" :aria-describedby="f.describedBy" />
         </FormField>
-        <label class="check wide">
-          <input v-model="editing.seated" type="checkbox" />
-          <span>Покупець вибирає місце на схемі зали</span>
-        </label>
-        <template v-if="editing.seated">
-          <FormField v-slot="f" label="Рядів" :error="typeForm.errors.value.seat_rows">
-            <input :id="f.id" v-model="editing.seat_rows" inputmode="numeric" :aria-invalid="f.invalid" :aria-describedby="f.describedBy" />
-          </FormField>
-          <FormField v-slot="f" label="Місць у ряду" :hint="planSize" :error="typeForm.errors.value.seats_per_row">
-            <input :id="f.id" v-model="editing.seats_per_row" inputmode="numeric" :aria-invalid="f.invalid" :aria-describedby="f.describedBy" />
-          </FormField>
-        </template>
-        <FormField v-else v-slot="f" label="Кількість" :error="typeForm.errors.value.capacity">
-          <input :id="f.id" v-model="editing.capacity" inputmode="numeric" />
+        <FormField v-slot="f" label="Кількість" :hint="editing.seated ? 'Стільки місць на схемі зали' : '0, якщо місця намалюєте на схемі'" :error="typeForm.errors.value.capacity">
+          <input :id="f.id" v-model="editing.capacity" inputmode="numeric" :disabled="editing.seated" :aria-describedby="f.describedBy" />
         </FormField>
         <FormField v-slot="f" label="В одні руки" :error="typeForm.errors.value.max_per_order">
           <input :id="f.id" v-model="editing.max_per_order" type="number" min="1" max="50" />
@@ -177,19 +163,6 @@ async function removeType(t: TicketType) {
 </template>
 
 <style scoped>
-.check {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  min-height: 44px;
-  font-weight: 600;
-  cursor: pointer;
-}
-.check input {
-  width: 20px;
-  height: 20px;
-  accent-color: var(--accent);
-}
 .danger-zone {
   border-style: dashed;
 }

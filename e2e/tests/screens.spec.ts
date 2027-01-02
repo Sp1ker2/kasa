@@ -44,6 +44,11 @@ for (const theme of ['light', 'dark'] as const) {
           await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
           await check(page, theme)
         }
+        // An event, with the editor of its hall.
+        await page.goto(cabinet + '/events')
+        await page.getByRole('link', { name: 'Тестова вистава' }).first().click()
+        await expect(page.getByRole('heading', { name: 'Зала' })).toBeVisible()
+        await check(page, theme)
       })
     })
 

@@ -46,13 +46,11 @@ type TicketType struct {
 	MaxPerOrder int        `db:"max_per_order" json:"max_per_order"`
 	SalesEnd    *time.Time `db:"sales_end" json:"sales_end"`
 	Position    int        `db:"position" json:"position"`
-	// A plan of the hall: rows of seats. Zero means tickets are sold by count.
-	SeatRows    int `db:"seat_rows" json:"seat_rows"`
-	SeatsPerRow int `db:"seats_per_row" json:"seats_per_row"`
+	// Sold by seat: the type is a zone of the hall the organizer has drawn.
+	Seated bool `db:"seated" json:"seated"`
 }
 
-const typeColumns = `id, event_id, name, description, price, capacity, sold, held, max_per_order, sales_end, position,
-	seat_rows, seats_per_row`
+const typeColumns = `id, event_id, name, description, price, capacity, sold, held, max_per_order, sales_end, position, seated`
 
 // Available is how many tickets can be bought right now.
 func (t TicketType) Available() int { return t.Capacity - t.Sold - t.Held }

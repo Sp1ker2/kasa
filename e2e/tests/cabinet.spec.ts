@@ -41,6 +41,72 @@ test.describe('the organizer', () => {
     await expect(page.getByText('320 ₴')).toBeVisible()
   })
 
+  test('draws a hall with the mouse: seats, an aisle, and it is saved', async ({ page }) => {
+    const cabinet = await cabinetOf(page)
+    await page.goto(`${cabinet}/events`)
+    await page.getByRole('link', { name: testEvent }).first().click()
+    await expect(page.getByRole('heading', { name: 'Зала' })).toBeVisible()
+    const cell = (x: number, y: number) => page.locator(`[data-cell="${x},${y}"]`)
+    const zone = page.getByRole('toolbar', { name: 'Чим малювати' }).getByRole('button', { name: /Партер/ })
+    const drag = async (from: [number, number], to: [number, number]) => {
+      await cell(...to).scrollIntoViewIfNeeded()
+      await cell(...from).scrollIntoViewIfNeeded()
+      const [a, b] = [(await cell(...from).boundingBox())!, (await cell(...to).boundingBox())!]
+      await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2)
+      await page.mouse.down()
+      await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 8 })
+      await page.mouse.up()
+    }
+    // Whatever an earlier run has left in this corner is wiped with a rectangle.
+    const box = page.getByLabel('Прямокутником')
+    await page.getByRole('button', { name: 'Гумка' }).click()
+    await box.check()
+    await drag([1, 15], [9, 17])
+    await box.uncheck()
+    const save = page.getByRole('button', { name: 'Зберегти залу' })
+    if (await save.isEnabled()) {
+      await save.click()
+      await expect(save).toBeDisabled()
+    }
+    const before = Number((await zone.textContent())!.match(/\d+/)![0])
+
+    // A new row behind the hall: three seats, an aisle, three seats.
+    await zone.click()
+    await drag([2, 16], [8, 16])
+    await expect(zone).toContainText(String(before + 7))
+    await page.getByRole('button', { name: 'Гумка' }).click()
+    await cell(5, 16).click()
+    await expect(zone).toContainText(String(before + 6))
+    // The count goes on over the aisle: the seat after it is the fourth.
+    await expect(cell(6, 16)).toHaveText('4')
+    await expect(cell(6, 16)).toHaveAccessibleName(/Партер, ряд 15, місце 4/)
+
+    await save.click()
+    await expect(page.getByText('Залу збережено').first()).toBeVisible()
+    await expect(save).toBeDisabled()
+    await page.reload()
+    await expect(cell(6, 16)).toHaveText('4')
+
+    // The buyer sees the new row at once.
+    await page.goto(site)
+    await page.getByRole('link', { name: new RegExp(testEvent) }).first().click()
+    await expect(page.getByRole('button', { name: /Партер, ряд 15, місце 4/ })).toBeVisible()
+
+    // Wipe the row with a rectangle and undo a slip of the hand, so the next run starts clean.
+    await page.goto(`${cabinet}/events`)
+    await page.getByRole('link', { name: testEvent }).first().click()
+    await page.getByRole('button', { name: 'Гумка' }).click()
+    await box.check()
+    await drag([1, 15], [9, 17])
+    await expect(zone).toContainText(String(before))
+    await page.getByRole('button', { name: 'Скасувати крок' }).click()
+    await expect(zone).toContainText(String(before + 6))
+    await drag([1, 15], [9, 17])
+    await save.click()
+    await expect(page.getByText('Залу збережено').first()).toBeVisible()
+    await expect(save).toBeDisabled()
+  })
+
   test('returns the money for an order; the buyer sees it', async ({ page, browser }) => {
     const buyer = await (await browser.newContext()).newPage()
     const orderUrl = await buy(buyer, testEvent, 'Вхідний', 1, 'Повернення Тест')

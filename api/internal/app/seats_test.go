@@ -21,10 +21,6 @@ import (
 func (s shop) hall(t *testing.T, rows, perRow int) [][]string {
 	t.Helper()
 	must(t, a.DB.Tenant(ctx, s.org.ID, func(tx db.Tx) error {
-		if _, err := tx.Exec(ctx, `update ticket_types set seat_rows = $2::int, seats_per_row = $3::int, capacity = $2::int * $3::int where id = $1`,
-			s.ticket, rows, perRow); err != nil {
-			return err
-		}
 		return catalog.SetPlan(ctx, tx, s.org.ID, s.event, s.ticket, rows, perRow)
 	}))
 	out := make([][]string, rows)
@@ -225,32 +221,95 @@ func TestSeatsOfAnotherHallAreRefused(t *testing.T) {
 	}
 }
 
-func TestHallCannotBeRebuiltUnderTheAudience(t *testing.T) {
+// draw saves a hall through the cabinet, as the editor does. A letter in
+// the drawing is a seat, a dot is an empty place.
+func (s shop) draw(lines ...string) (int, string) {
+	spots := []catalog.Spot{}
+	for y, line := range lines {
+		for x, letter := range line {
+			if letter != '.' {
+				spots = append(spots, catalog.Spot{TypeID: s.ticket, X: x, Y: y})
+			}
+		}
+	}
+	return s.owner.do("PUT", "/api/admin/"+s.org.ID+"/events/"+s.event+"/hall", map[string]any{"seats": spots}, nil, "Origin", "http://kasa.test")
+}
+
+func TestOrganizerDrawsTheHall(t *testing.T) {
 	s := newShop(t, 0, 100_00)
-	path := "/api/admin/" + s.org.ID + "/events/" + s.event + "/types/" + s.ticket
-	save := func(rows, perRow int) (int, string) {
-		return s.owner.do("PUT", path, map[string]any{"name": "Партер", "price": 100_00, "seat_rows": rows, "seats_per_row": perRow}, nil, "Origin", "http://kasa.test")
+	// An aisle in the middle and a shorter last row.
+	if status, body := s.draw("xxx.xxx", "xxx.xxx", ".xx.xx."); status != 200 {
+		t.Fatalf("save a drawing: %d %s", status, body)
 	}
-	if status, body := save(4, 10); status != 200 {
-		t.Fatalf("save a plan: %d %s", status, body)
+	if capacity := scalar[int](t, `select capacity from ticket_types where id = $1 and seated`, s.ticket); capacity != 16 {
+		t.Errorf("capacity %d, want 16: one ticket for one seat", capacity)
 	}
-	if n := scalar[int](t, `select count(*) from seats where ticket_type_id = $1`, s.ticket); n != 40 {
-		t.Fatalf("%d seats, want 40", n)
+	// The aisle does not break the count: the seat right of it is the fourth.
+	if n := scalar[int](t, `select number from seats where ticket_type_id = $1 and x = 4 and y = 0`, s.ticket); n != 4 {
+		t.Errorf("the seat after the aisle has number %d, want 4", n)
 	}
-	if capacity := scalar[int](t, `select capacity from ticket_types where id = $1`, s.ticket); capacity != 40 {
-		t.Errorf("capacity %d, want 40", capacity)
+	if n := scalar[int](t, `select number from seats where ticket_type_id = $1 and x = 1 and y = 2`, s.ticket); n != 1 {
+		t.Errorf("the first seat of the short row has number %d, want 1", n)
 	}
-	var seat string
-	must(t, a.DB.System(ctx, func(tx db.Tx) error {
-		return tx.QueryRow(ctx, `select id from seats where ticket_type_id = $1 limit 1`, s.ticket).Scan(&seat)
-	}))
-	if _, err := s.placeSeats(seat); err != nil {
-		t.Fatal(err)
+
+	// Somebody buys row 2, seat 2.
+	seat := scalar[string](t, `select id::text from seats where ticket_type_id = $1 and row = 2 and number = 2`, s.ticket)
+	o, err := s.placeSeats(seat)
+	must(t, err)
+	must(t, webhook("paid-"+o.ID, payments.Succeeded, s.invoice(t, o), o.Total))
+
+	// The hall can grow and lose free seats around a seat that is sold...
+	if status, body := s.draw("xxx.xxx", "xxx.xx.", ".xx.xx.", "xxxxxxx"); status != 200 {
+		t.Fatalf("redraw around a sold seat: %d %s", status, body)
 	}
-	if status, _ := save(5, 10); status != 422 {
-		t.Errorf("the hall was rebuilt with a held seat in it: %d", status)
+	if status := seatStatus(t, seat); status != "sold" {
+		t.Errorf("the sold seat is %s after a redraw", status)
 	}
-	if status, _ := save(4, 10); status != 200 {
-		t.Errorf("saving the same plan must stay possible: %d", status)
+	if capacity := scalar[int](t, `select capacity from ticket_types where id = $1`, s.ticket); capacity != 22 {
+		t.Errorf("capacity %d, want 22", capacity)
+	}
+	// ...but the sold seat itself cannot be erased,
+	if status, _ := s.draw("xxx.xxx", "x.x.xx.", ".xx.xx.", "xxxxxxx"); status != 409 {
+		t.Errorf("a sold seat was erased: %d", status)
+	}
+	// nor get another number: a seat drawn to the left of it would shift it,
+	if status, _ := s.draw("xxx.xxx", ".xx.xx.", ".xx.xx.", "xxxxxxx"); status != 409 {
+		t.Errorf("a sold seat was renumbered: %d", status)
+	}
+	// nor another row: without the row in front of it, it would become the first.
+	if status, _ := s.draw(".......", "xxx.xx.", ".xx.xx.", "xxxxxxx"); status != 409 {
+		t.Errorf("a sold seat was moved to another row: %d", status)
+	}
+	if n := scalar[int](t, `select count(*) from seats where ticket_type_id = $1`, s.ticket); n != 22 {
+		t.Errorf("%d seats after refused drawings, want 22", n)
+	}
+}
+
+func TestDrawingIsChecked(t *testing.T) {
+	mine, theirs := newShop(t, 0, 100_00), newShop(t, 0, 100_00)
+	path := "/api/admin/" + mine.org.ID + "/events/" + mine.event + "/hall"
+	save := func(spots ...catalog.Spot) int {
+		status, _ := mine.owner.do("PUT", path, map[string]any{"seats": spots}, nil, "Origin", "http://kasa.test")
+		return status
+	}
+	if status := save(catalog.Spot{TypeID: theirs.ticket, X: 1, Y: 1}); status != 400 {
+		t.Errorf("a seat of another organizer's tickets: %d", status)
+	}
+	if status := save(catalog.Spot{TypeID: mine.ticket, X: 1, Y: 1}, catalog.Spot{TypeID: mine.ticket, X: 1, Y: 1}); status != 400 {
+		t.Errorf("two seats in one place: %d", status)
+	}
+	if status := save(catalog.Spot{TypeID: mine.ticket, X: catalog.HallWidth, Y: 0}); status != 400 {
+		t.Errorf("a seat off the sheet: %d", status)
+	}
+	// Tickets that are already sold by count cannot turn into seats:
+	// nobody could say which seat the first buyers have.
+	plain := newShop(t, 5, 100_00)
+	plain.buy(t, 1)
+	if status, _ := plain.draw("xxx"); status != 409 {
+		t.Errorf("tickets sold by count became a hall: %d", status)
+	}
+	// Another organizer cannot draw in my hall.
+	if status, _ := theirs.owner.do("PUT", path, map[string]any{"seats": []catalog.Spot{}}, nil, "Origin", "http://kasa.test"); status != 403 && status != 404 {
+		t.Errorf("a stranger saved my hall: %d", status)
 	}
 }

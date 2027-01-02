@@ -111,7 +111,7 @@ func price(ctx context.Context, tx db.Tx, eventID string, wants []Want, promo st
 		if err != nil {
 			return q, err
 		}
-		if t.Seated() {
+		if t.Seated {
 			// The seats are the order; their number is the quantity.
 			seen := map[string]bool{}
 			for _, id := range want.Seats {
